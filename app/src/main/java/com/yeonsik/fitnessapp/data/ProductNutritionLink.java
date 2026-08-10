@@ -59,6 +59,6 @@ public final class ProductNutritionLink {
         if (product == null) {
             return "표준상품 정보 새로고침 필요";
         }
-        return product.standardProductLabel();
+        return product.standardProductLabel() + " · " + product.specificationLabel();
     }
 }

@@ -142,6 +142,13 @@ public interface ScreenHost {
 
     void syncNutritionCatalog(NutritionCatalogRepository.SyncCallback callback);
 
+    void setNutritionFoodPublication(
+            String nutritionFoodId,
+            String catalogProductId,
+            boolean publish,
+            NutritionCatalogRepository.PublicationCallback callback
+    );
+
     void runManualSync();
 
     boolean isManualSyncing();

@@ -1,6 +1,7 @@
 package com.yeonsik.fitnessapp.data;
 
 import java.text.NumberFormat;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -223,15 +224,14 @@ public final class ProductReadV1 {
     /**
      * Case-insensitive standard-product search.
      *
-     * <p>The PriceTrace read projection may contain multiple catalog offers for one
-     * standard product. The app must never expose those child offers as separate
-     * nutrition choices, so rows without a standard ID are ignored and the remaining
-     * rows are de-duplicated by standardProductId.</p>
+     * <p>The PriceTrace read projection may contain multiple package specifications for one
+     * standard product. Nutrition links persist an exact catalogProductId, so exact children
+     * must remain selectable instead of silently choosing the first child in a standard group.</p>
      */
     public static List<ProductReadV1> search(List<ProductReadV1> products, String query, int limit) {
         String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         int safeLimit = limit <= 0 ? Integer.MAX_VALUE : limit;
-        Map<String, ProductReadV1> standardProducts = new LinkedHashMap<>();
+        Map<String, ProductReadV1> catalogProducts = new LinkedHashMap<>();
         if (products != null) {
             for (ProductReadV1 product : products) {
                 if (product == null || product.standardProductId == null) {
@@ -243,19 +243,35 @@ public final class ProductReadV1 {
                 if (!searchable.toLowerCase(Locale.ROOT).contains(term)) {
                     continue;
                 }
-                ProductReadV1 previous = standardProducts.get(product.standardProductId);
-                if (previous == null
-                        || (previous.latestObservedPriceKrw == null
-                        && product.latestObservedPriceKrw != null)) {
-                    standardProducts.put(product.standardProductId, product);
+                ProductReadV1 previous = catalogProducts.get(product.catalogProductId);
+                if (previous == null || hasNewerObservation(product, previous)) {
+                    catalogProducts.put(product.catalogProductId, product);
                 }
             }
         }
-        List<ProductReadV1> results = new ArrayList<>(standardProducts.values());
+        List<ProductReadV1> results = new ArrayList<>(catalogProducts.values());
         if (results.size() <= safeLimit) {
             return results;
         }
         return new ArrayList<>(results.subList(0, safeLimit));
+    }
+
+    private static boolean hasNewerObservation(
+            ProductReadV1 candidate,
+            ProductReadV1 previous
+    ) {
+        if (candidate.latestObservedPriceKrw == null) {
+            return false;
+        }
+        if (previous.latestObservedPriceKrw == null) {
+            return true;
+        }
+        try {
+            return OffsetDateTime.parse(candidate.observedAt).toInstant()
+                    .isAfter(OffsetDateTime.parse(previous.observedAt).toInstant());
+        } catch (Exception ignored) {
+            return candidate.observedAt.compareTo(previous.observedAt) > 0;
+        }
     }
 
     public String specificationLabel() {
@@ -284,8 +300,7 @@ public final class ProductReadV1 {
 
     public String exactSelectionLabel() {
         return standardProductLabel() + " · " + specificationLabel()
-                + "\n" + priceObservationLabel()
-                + "\ncatalogProductId: " + catalogProductId;
+                + "\n" + priceObservationLabel();
     }
 
     private static Object first(Map<String, ?> row, String... keys) {

@@ -63,6 +63,73 @@ public final class ProductNutritionLinkContractTest {
         assertTrue(sql.contains("approved.standard_product_id"));
     }
 
+    @Test
+    public void publicationMigrationsRequireExplicitOwnerActionAndAppendOnlyAudit()
+            throws Exception {
+        String publication = readMigration(
+                "20260810100000_product_nutrition_publication.sql"
+        );
+        String guard = readMigration("20260810110000_publication_link_guard.sql");
+
+        assertTrue(publication.contains("nutrition_food_publication_events"));
+        assertTrue(publication.contains("events are append-only"));
+        assertTrue(publication.contains("set_product_nutrition_publication_v1"));
+        assertTrue(publication.contains("An exact PriceTrace product link is required"));
+        assertTrue(publication.contains("link.status = 'approved'"));
+        assertTrue(publication.contains("food.visibility = 'public'"));
+        assertTrue(guard.contains("Unpublish Nutrition before changing its product link"));
+        assertTrue(guard.contains("before update or delete"));
+    }
+
+    @Test
+    public void hardeningMigrationRedactsPrivateProvenanceAndRestoresIdentityGuards()
+            throws Exception {
+        String sql = readMigration(
+                "20260810120000_harden_product_nutrition_publication.sql"
+        );
+
+        assertTrue(sql.contains("revoke select on table public.nutrition_foods from anon"));
+        assertTrue(sql.contains("revoke execute on function public.get_nutrition_read_v1(text) from anon"));
+        assertTrue(sql.contains("new.standard_product_id is distinct from old.standard_product_id"));
+        assertTrue(sql.contains("new.sugars_grams"));
+        assertTrue(sql.contains("old.sugars_grams"));
+        assertTrue(sql.contains("new.fiber_grams"));
+        assertTrue(sql.contains("old.fiber_grams"));
+        assertTrue(sql.contains("p_publish and v_food.visibility = 'public'"));
+        assertTrue(sql.contains("catalog_content_amount numeric"));
+        assertTrue(sql.contains("catalog_content_unit text"));
+        assertTrue(sql.contains("catalog_package_count integer"));
+        assertTrue(sql.contains("catalog_product_revision text"));
+        assertTrue(sql.contains("nutrition_product_basis_matches_v1"));
+        assertTrue(sql.contains("Only the trusted publication service can set PriceTrace"));
+        assertTrue(sql.contains("Nutrition basis does not match the server-verified PriceTrace"));
+        assertTrue(sql.contains("revoke execute on function public.set_product_nutrition_publication_v1"));
+        assertTrue(sql.contains("set_product_nutrition_publication_v2"));
+        assertTrue(sql.contains("Trusted publication service role is required"));
+        assertTrue(sql.contains("to service_role"));
+        assertTrue(sql.contains("catalog_product_revision is null"));
+        assertTrue(sql.contains("link.catalog_content_amount"));
+        assertTrue(sql.contains("'catalog_specification', jsonb_build_object"));
+        assertTrue(sql.contains("'source_reference', null"));
+        assertTrue(sql.contains("null::text"));
+        assertFalse(sql.contains("food.source_reference,\n+        food.source_version"));
+    }
+
+    @Test
+    public void edgeFunctionVerifiesAuthAndPriceTraceBeforeCallingTheTrustedRpc()
+            throws Exception {
+        String source = readFunction("publish-product-nutrition", "index.ts");
+
+        assertTrue(source.contains("/auth/v1/user"));
+        assertTrue(source.contains("/rest/v1/rpc/get_product_read_v1"));
+        assertTrue(source.contains("schemaVersion !== \"product-read.v1\""));
+        assertTrue(source.contains("catalogRow.id !== catalogProductId"));
+        assertTrue(source.contains("set_product_nutrition_publication_v2"));
+        assertTrue(source.contains("SUPABASE_SERVICE_ROLE_KEY"));
+        assertTrue(source.contains("PRICETRACE_SUPABASE_PUBLISHABLE_KEY"));
+        assertFalse(source.contains("Authorization: `Bearer ${priceTracePublishableKey}`"));
+    }
+
     private static Path findMigration() {
         Path fromRoot = Paths.get(
                 "supabase", "nutrition", "supabase", "migrations",
@@ -93,5 +160,31 @@ public final class ProductNutritionLinkContractTest {
         }
         throw new IllegalStateException("Nutrition identity migration not found from "
                 + Paths.get("").toAbsolutePath());
+    }
+
+    private static String readMigration(String fileName) throws Exception {
+        Path fromRoot = Paths.get(
+                "supabase", "nutrition", "supabase", "migrations", fileName
+        );
+        if (!Files.exists(fromRoot)) {
+            fromRoot = Paths.get("..", fromRoot.toString()).normalize();
+        }
+        if (!Files.exists(fromRoot)) {
+            throw new IllegalStateException("Nutrition migration not found: " + fileName);
+        }
+        return new String(Files.readAllBytes(fromRoot), StandardCharsets.UTF_8);
+    }
+
+    private static String readFunction(String functionName, String fileName) throws Exception {
+        Path fromRoot = Paths.get(
+                "supabase", "nutrition", "supabase", "functions", functionName, fileName
+        );
+        if (!Files.exists(fromRoot)) {
+            fromRoot = Paths.get("..", fromRoot.toString()).normalize();
+        }
+        if (!Files.exists(fromRoot)) {
+            throw new IllegalStateException("Nutrition Edge Function not found: " + functionName);
+        }
+        return new String(Files.readAllBytes(fromRoot), StandardCharsets.UTF_8);
     }
 }

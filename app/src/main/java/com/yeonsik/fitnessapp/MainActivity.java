@@ -1671,6 +1671,38 @@ public final class MainActivity extends Activity implements ScreenHost {
     }
 
     @Override
+    public void setNutritionFoodPublication(
+            String nutritionFoodId,
+            String catalogProductId,
+            boolean publish,
+            NutritionCatalogRepository.PublicationCallback callback
+    ) {
+        executor.execute(() -> {
+            try {
+                SupabaseConfig activeConfig = nutritionSupabaseConfig;
+                if (!activeConfig.isConfigured()) {
+                    throw new IllegalStateException("영양 DB 계정 로그인이 필요합니다.");
+                }
+                activeConfig = nutritionAuthManager.refresh(activeConfig);
+                applyNutritionSessionConfig(activeConfig);
+                NutritionCatalogRepository.PublicationState state =
+                        nutritionCatalogRepository.setProductNutritionPublication(
+                                nutritionFoodId,
+                                catalogProductId,
+                                publish
+                        );
+                if (callback != null) {
+                    callback.onComplete(state);
+                }
+            } catch (Exception error) {
+                if (callback != null) {
+                    callback.onError(error);
+                }
+            }
+        });
+    }
+
+    @Override
     public void runManualSync() {
         if (!supabaseConfig.isConfigured()) {
             toast("Supabase 연결 설정을 저장하고 계정에 로그인하세요.");

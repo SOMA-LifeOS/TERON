@@ -24,6 +24,28 @@ supabase db push --linked --yes --workdir supabase/nutrition
 supabase db lint --linked --workdir supabase/nutrition
 ```
 
+The `publish-product-nutrition` Edge Function is the trusted publication
+boundary. It verifies the signed-in Nutrition user, reads the exact catalog
+product from PriceTrace, and only then invokes the service-role-only Nutrition
+publication RPC. Configure these project secrets after the database migrations
+have been applied:
+
+```powershell
+supabase secrets set `
+  PRICETRACE_SUPABASE_URL=https://your-pricetrace-project-ref.supabase.co `
+  PRICETRACE_SUPABASE_PUBLISHABLE_KEY=your-pricetrace-publishable-key `
+  --workdir supabase/nutrition
+
+supabase functions deploy publish-product-nutrition `
+  --use-api `
+  --no-verify-jwt `
+  --workdir supabase/nutrition
+```
+
+The PriceTrace key is a publishable key and must be sent as the `apikey`
+header only. Never put a service-role or secret key in the APK, Git, or this
+example file.
+
 Verify the shared project reference without applying Nutrition migrations:
 
 ```powershell

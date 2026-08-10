@@ -39,6 +39,8 @@ import java.util.UUID;
  * 섭취 기록은 이 카탈로그에 절대 들어가지 않는다.</p>
  */
 public final class NutritionCatalogRepository {
+    static final String PRODUCT_NUTRITION_PUBLICATION_FUNCTION_PATH =
+            "/functions/v1/publish-product-nutrition";
     /** 영양 전용 DB의 카탈로그 테이블. 공통 사용자 기록 테이블은 여기 들어올 수 없다. */
     static final List<String> CATALOG_TABLES = java.util.Collections.unmodifiableList(
             java.util.Arrays.asList(
@@ -438,6 +440,95 @@ public final class NutritionCatalogRepository {
         return links.isEmpty() ? null : links.get(0);
     }
 
+    /** Public means explicitly published for the approved PriceTrace product link. */
+    public boolean isFoodPublic(String nutritionFoodId) {
+        if (nutritionFoodId == null || nutritionFoodId.trim().isEmpty()) {
+            return false;
+        }
+        try (Cursor cursor = dbHelper.getReadableDatabase().rawQuery(
+                "SELECT visibility FROM nutrition_foods " +
+                        "WHERE id = ? AND owner_id = ? AND deleted_at IS NULL LIMIT 1",
+                new String[]{nutritionFoodId, userId}
+        )) {
+            return cursor.moveToFirst() && "public".equals(cursor.getString(0));
+        }
+    }
+
+    /**
+     * Publishes or unpublishes through the authenticated Nutrition Edge Function. The function
+     * resolves the exact product from PriceTrace before calling the service-role-only DB boundary.
+     * Local visibility is updated only from that authoritative response.
+     */
+    public PublicationState setProductNutritionPublication(
+            String nutritionFoodId,
+            String catalogProductId,
+            boolean publish
+    ) throws Exception {
+        SupabaseConfig config = supabaseConfig;
+        if (config == null || !config.isConfigured()) {
+            throw new IllegalStateException("영양 DB 계정 로그인이 필요합니다.");
+        }
+        String normalizedFoodId = requireName(nutritionFoodId);
+        String normalizedCatalogProductId;
+        try {
+            normalizedCatalogProductId = UUID.fromString(catalogProductId).toString();
+        } catch (Exception error) {
+            throw new IllegalArgumentException("PriceTrace 정확 규격 ID가 올바르지 않습니다.", error);
+        }
+
+        HttpURLConnection connection = openConnection(
+                joinUrl(config.supabaseUrl, PRODUCT_NUTRITION_PUBLICATION_FUNCTION_PATH),
+                "POST",
+                config
+        );
+        connection.setRequestProperty("Content-Type", "application/json");
+        connection.setRequestProperty("Accept", "application/json");
+        connection.setDoOutput(true);
+        JSONObject request = new JSONObject();
+        request.put("nutritionFoodId", normalizedFoodId);
+        request.put("catalogProductId", normalizedCatalogProductId);
+        request.put("publish", publish);
+        try (OutputStream output = connection.getOutputStream()) {
+            output.write(request.toString().getBytes(StandardCharsets.UTF_8));
+        }
+
+        String body = readResponseOrThrow(connection, 200);
+        if (body.isEmpty()) {
+            throw new IOException("영양 공개 함수가 응답을 반환하지 않았습니다.");
+        }
+        JSONObject row = new JSONObject(body);
+        String returnedFoodId = nullableString(row, "nutrition_food_id");
+        String returnedCatalogProductId = nullableString(row, "catalog_product_id");
+        String visibility = nullableString(row, "visibility");
+        if (!normalizedFoodId.equals(returnedFoodId)
+                || !normalizedCatalogProductId.equals(returnedCatalogProductId)
+                || !("public".equals(visibility) || "private".equals(visibility))
+                || publish != "public".equals(visibility)) {
+            throw new IOException("영양 공개 함수 응답이 요청한 항목과 일치하지 않습니다.");
+        }
+
+        String updatedAt = emptyToDefault(nullableString(row, "updated_at"), now());
+        ContentValues values = new ContentValues();
+        values.put("visibility", visibility);
+        values.put("updated_at", updatedAt);
+        int changed = dbHelper.getWritableDatabase().update(
+                "nutrition_foods",
+                values,
+                "id = ? AND owner_id = ? AND deleted_at IS NULL",
+                new String[]{normalizedFoodId, config.effectiveUserId()}
+        );
+        if (changed != 1) {
+            throw new IOException("공개된 영양정보를 기기 카탈로그에 반영하지 못했습니다.");
+        }
+        return new PublicationState(
+                normalizedFoodId,
+                normalizedCatalogProductId,
+                "public".equals(visibility),
+                Math.max(0, row.optInt("publication_revision", 0)),
+                nullableString(row, "published_at")
+        );
+    }
+
     /** Pending owner-specific suggestions written by a trusted PriceTrace integration. */
     public List<ProductNutritionLink> pendingProductLinkSuggestions(String nutritionFoodId) {
         return readProductLinks(nutritionFoodId, ProductNutritionLink.STATUS_SUGGESTED);
@@ -755,7 +846,8 @@ public final class NutritionCatalogRepository {
         JSONArray rows = new JSONArray();
         SQLiteDatabase database = dbHelper.getReadableDatabase();
         try (Cursor cursor = database.rawQuery(
-                "SELECT " + String.join(", ", columns) + " FROM " + table + " WHERE owner_id = ?",
+                "SELECT " + String.join(", ", columns) + " FROM " + table +
+                        publicationSafePushWhere(table),
                 new String[]{userId}
         )) {
             while (cursor.moveToNext()) {
@@ -767,6 +859,32 @@ public final class NutritionCatalogRepository {
             }
         }
         return postRows(config, table, rows);
+    }
+
+    /** Public rows are immutable through ordinary sync; publication RPCs own that transition. */
+    static String publicationSafePushWhere(String table) {
+        if ("nutrition_foods".equals(table)) {
+            return " WHERE owner_id = ? AND visibility = 'private'";
+        }
+        if ("nutrition_food_nutrients".equals(table)) {
+            return " WHERE owner_id = ? AND EXISTS (" +
+                    "SELECT 1 FROM nutrition_foods parent " +
+                    "WHERE parent.id = nutrition_food_nutrients.food_id " +
+                    "AND parent.visibility = 'private')";
+        }
+        if ("nutrition_food_components".equals(table)) {
+            return " WHERE owner_id = ? AND EXISTS (" +
+                    "SELECT 1 FROM nutrition_foods parent " +
+                    "WHERE parent.id = nutrition_food_components.parent_food_id " +
+                    "AND parent.visibility = 'private')";
+        }
+        if ("product_nutrition_links".equals(table)) {
+            return " WHERE owner_id = ? AND EXISTS (" +
+                    "SELECT 1 FROM nutrition_foods parent " +
+                    "WHERE parent.id = product_nutrition_links.nutrition_food_id " +
+                    "AND parent.visibility = 'private')";
+        }
+        return " WHERE owner_id = ?";
     }
 
     /**
@@ -781,7 +899,8 @@ public final class NutritionCatalogRepository {
         SQLiteDatabase database = dbHelper.getReadableDatabase();
         try (Cursor cursor = database.rawQuery(
                 "SELECT " + String.join(", ", PRODUCT_LINK_SYNC_COLUMNS) +
-                        " FROM product_nutrition_links WHERE owner_id = ?",
+                        " FROM product_nutrition_links" +
+                        publicationSafePushWhere("product_nutrition_links"),
                 new String[]{userId}
         )) {
             while (cursor.moveToNext()) {
@@ -847,51 +966,36 @@ public final class NutritionCatalogRepository {
     }
 
     private int pullFoods(SupabaseConfig config) throws Exception {
-        int rows = 0;
-        rows += upsertFoodRows(getRows(
-                config,
-                "/rest/v1/nutrition_foods?visibility=eq.public&deleted_at=is.null&select=*"
-        ));
-        if (config.isConfigured()) {
-            rows += upsertFoodRows(getRows(
-                    config,
-                    "/rest/v1/nutrition_foods?owner_id=eq." + encode(config.effectiveUserId()) +
-                            "&deleted_at=is.null&select=*"
-            ));
+        if (!config.isConfigured()) {
+            return 0;
         }
-        return rows;
+        return upsertFoodRows(getRows(
+                config,
+                "/rest/v1/nutrition_foods?owner_id=eq." + encode(config.effectiveUserId()) +
+                        "&deleted_at=is.null&select=*"
+        ));
     }
 
     private int pullNutrients(SupabaseConfig config) throws Exception {
-        int rows = 0;
-        rows += upsertNutrientRows(getRows(
-                config,
-                "/rest/v1/nutrition_food_nutrients?owner_id=is.null&deleted_at=is.null&select=*"
-        ));
-        if (config.isConfigured()) {
-            rows += upsertNutrientRows(getRows(
-                    config,
-                    "/rest/v1/nutrition_food_nutrients?owner_id=eq." +
-                            encode(config.effectiveUserId()) + "&deleted_at=is.null&select=*"
-            ));
+        if (!config.isConfigured()) {
+            return 0;
         }
-        return rows;
+        return upsertNutrientRows(getRows(
+                config,
+                "/rest/v1/nutrition_food_nutrients?owner_id=eq." +
+                        encode(config.effectiveUserId()) + "&deleted_at=is.null&select=*"
+        ));
     }
 
     private int pullComponents(SupabaseConfig config) throws Exception {
-        int rows = 0;
-        rows += upsertComponentRows(getRows(
-                config,
-                "/rest/v1/nutrition_food_components?owner_id=is.null&deleted_at=is.null&select=*"
-        ));
-        if (config.isConfigured()) {
-            rows += upsertComponentRows(getRows(
-                    config,
-                    "/rest/v1/nutrition_food_components?owner_id=eq." +
-                            encode(config.effectiveUserId()) + "&deleted_at=is.null&select=*"
-            ));
+        if (!config.isConfigured()) {
+            return 0;
         }
-        return rows;
+        return upsertComponentRows(getRows(
+                config,
+                "/rest/v1/nutrition_food_components?owner_id=eq." +
+                        encode(config.effectiveUserId()) + "&deleted_at=is.null&select=*"
+        ));
     }
 
     private int pullProductLinks(SupabaseConfig config) throws Exception {
@@ -1473,6 +1577,34 @@ public final class NutritionCatalogRepository {
         void onComplete(int pushedRows, int pulledRows);
 
         void onError(Exception error);
+    }
+
+    public interface PublicationCallback {
+        void onComplete(PublicationState state);
+
+        void onError(Exception error);
+    }
+
+    public static final class PublicationState {
+        public final String nutritionFoodId;
+        public final String catalogProductId;
+        public final boolean isPublic;
+        public final int publicationRevision;
+        public final String publishedAt;
+
+        PublicationState(
+                String nutritionFoodId,
+                String catalogProductId,
+                boolean isPublic,
+                int publicationRevision,
+                String publishedAt
+        ) {
+            this.nutritionFoodId = nutritionFoodId;
+            this.catalogProductId = catalogProductId;
+            this.isPublic = isPublic;
+            this.publicationRevision = publicationRevision;
+            this.publishedAt = publishedAt;
+        }
     }
 
     public static final class CatalogSyncResult {
