@@ -3,15 +3,40 @@ import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const [sharpModulePath, catalogPath, assetId, basePath, outputPath] = process.argv.slice(2);
+const [
+  sharpModulePath,
+  catalogPath,
+  assetId,
+  basePath,
+  outputPath,
+  leftXText,
+  leftYText,
+  rightXText,
+  rightYText,
+] = process.argv.slice(2);
 
-if (!sharpModulePath || !catalogPath || !assetId || !basePath || !outputPath) {
+if (
+  !sharpModulePath
+  || !catalogPath
+  || !assetId
+  || !basePath
+  || !outputPath
+  || [leftXText, leftYText, rightXText, rightYText].some((value) => value == null)
+) {
   throw new Error(
-    "Usage: node compose-approved-dumbbells.mjs <sharp-module> <catalog-json> <asset-id> <base-png> <output-png>",
+    "Usage: node compose-approved-dumbbells.mjs <sharp-module> <catalog-json> <asset-id> <base-png> <output-png> <left-x> <left-y> <right-x> <right-y>",
   );
 }
 
 const sharp = require(sharpModulePath);
+const targets = [
+  [Number(leftXText), Number(leftYText)],
+  [Number(rightXText), Number(rightYText)],
+];
+if (targets.flat().some((value) => !Number.isFinite(value))) {
+  throw new Error(`Invalid hand targets: ${targets.flat().join(",")}`);
+}
+
 const catalog = JSON.parse(await fs.readFile(catalogPath, "utf8"));
 const asset = catalog.assets.find((candidate) => candidate.id === assetId);
 if (!asset) throw new Error(`Unknown equipment asset: ${assetId}`);
@@ -39,14 +64,7 @@ const gripCenter = [
   asset.anchors.grip_center[0] * asset.canvas.width,
   asset.anchors.grip_center[1] * asset.canvas.height,
 ];
-
-// Measured wrist/grip contacts for the generated elevated-front three-quarter
-// start pose. Both copies use the same approved equipment geometry.
-const targets = [
-  [620, 513],
-  [905, 516],
-];
-const scale = 0.13;
+const scale = 0.22;
 const resized = await sharp(equipmentPath)
   .extract({ left, top, width: cropWidth, height: cropHeight })
   .resize({

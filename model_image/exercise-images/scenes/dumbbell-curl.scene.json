@@ -7,31 +7,46 @@
   "normalization": { "scale": 0.9, "translate": [77, 51] },
   "equipment": ["dumbbell_adjustable_three_quarter_v1"],
   "lockedAnchors": {
-    "head_center": [769, 83],
-    "foot_left": [677, 906],
-    "foot_right": [818, 928],
-    "pelvis_center": [757, 522],
-    "sternum_center": [766, 245]
+    "head_center": [771, 140],
+    "foot_left": [695, 895],
+    "foot_right": [843, 884],
+    "pelvis_center": [777, 480],
+    "sternum_center": [777, 290]
   },
   "frames": [
     {
-      "id": "start",
+      "id": "bottom",
       "file": "../final/dumbbell-curl-bottom.png",
       "durationMs": 1000,
       "joints": {
-        "elbow_left": [640, 356],
-        "elbow_right": [890, 360],
-        "wrist_left": [620, 513],
-        "wrist_right": [905, 516]
+        "elbow_left": [655, 420],
+        "elbow_right": [898, 420],
+        "wrist_left": [650, 570],
+        "wrist_right": [922, 570]
       },
       "movingEquipment": {
-        "dumbbell_left": { "center": [620, 513], "rotationDegrees": 0 },
-        "dumbbell_right": { "center": [905, 516], "rotationDegrees": 0 }
+        "dumbbell_left": { "center": [650, 570], "rotationDegrees": 0 },
+        "dumbbell_right": { "center": [922, 570], "rotationDegrees": 0 }
+      }
+    },
+    {
+      "id": "top",
+      "file": "../final/dumbbell-curl-top.png",
+      "durationMs": 1000,
+      "joints": {
+        "elbow_left": [655, 365],
+        "elbow_right": [898, 365],
+        "wrist_left": [650, 256],
+        "wrist_right": [907, 256]
+      },
+      "movingEquipment": {
+        "dumbbell_left": { "center": [650, 256], "rotationDegrees": 0 },
+        "dumbbell_right": { "center": [907, 256], "rotationDegrees": 0 }
       }
     }
   ],
   "renderPolicy": {
     "locked": ["canvas", "camera", "head", "torso", "pelvis", "legs", "feet", "dumbbell_design"],
-    "animated": []
+    "animated": ["forearms", "hands", "dumbbells"]
   }
 }
