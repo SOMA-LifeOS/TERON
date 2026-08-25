@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "exerciseId": "arms_dumbbell_curl",
+  "preferredHeightDp": 280,
+  "canvas": { "width": 1536, "height": 1024 },
+  "coordinateSystem": { "origin": "top_left", "unit": "pixel" },
+  "normalization": { "scale": 0.9, "translate": [77, 51] },
+  "equipment": ["dumbbell_adjustable_three_quarter_v1"],
+  "lockedAnchors": {
+    "head_center": [769, 83],
+    "foot_left": [677, 906],
+    "foot_right": [818, 928],
+    "pelvis_center": [757, 522],
+    "sternum_center": [766, 245]
+  },
+  "frames": [
+    {
+      "id": "start",
+      "file": "../final/dumbbell-curl-bottom.png",
+      "durationMs": 1000,
+      "joints": {
+        "elbow_left": [640, 356],
+        "elbow_right": [890, 360],
+        "wrist_left": [620, 513],
+        "wrist_right": [905, 516]
+      },
+      "movingEquipment": {
+        "dumbbell_left": { "center": [620, 513], "rotationDegrees": 0 },
+        "dumbbell_right": { "center": [905, 516], "rotationDegrees": 0 }
+      }
+    }
+  ],
+  "renderPolicy": {
+    "locked": ["canvas", "camera", "head", "torso", "pelvis", "legs", "feet", "dumbbell_design"],
+    "animated": []
+  }
+}
