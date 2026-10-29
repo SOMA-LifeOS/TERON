@@ -2,7 +2,6 @@ package com.yeonsik.fitnessapp.feature.records.ui
 
 import com.yeonsik.fitnessapp.core.ui.FitnessLoadingState
 import com.yeonsik.fitnessapp.core.ui.FitnessLoadingVariant
-import com.yeonsik.fitnessapp.core.ui.rememberDelayedLoadingVisible
 import com.yeonsik.fitnessapp.core.ui.FitnessAlertDialog
 
 import androidx.compose.foundation.background
@@ -111,9 +110,9 @@ internal fun RecordsScreen(
         else -> selectedDate.take(7)
     }
     val loading = snapshot == null && state !is RecordsUiState.Error
-    val showLoading = rememberDelayedLoadingVisible(loading, Triple(ownerId, monthText, selectedDate))
+    // Month navigation removes the calendar immediately, so its replacement must be visible immediately too.
     val entrance = rememberTopLevelEntranceMotion(
-        entranceState, entranceToken, isActualActive, contentReady = snapshot != null && !showLoading
+        entranceState, entranceToken, isActualActive, contentReady = snapshot != null
     )
     val displayedMonth = runCatching { YearMonth.parse(monthText) }
         .getOrElse { YearMonth.from(LocalDate.parse(today)) }
@@ -126,14 +125,14 @@ internal fun RecordsScreen(
         isToday = selectedDate == today && displayedMonth == YearMonth.from(LocalDate.parse(today)),
         actions = actions
     )
-    if (snapshot == null || showLoading) {
+    if (snapshot == null) {
         Box(
             Modifier.fillMaxWidth().heightIn(min = 360.dp)
                 .testTag("records-calendar-loading-region"),
             contentAlignment = Alignment.Center
         ) {
             when {
-                loading || showLoading -> RecordsCalendarLoading(showLoading)
+                loading -> RecordsCalendarLoading()
                 state is RecordsUiState.Error -> AppCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(state.message, fontSize = 16.sp, lineHeight = 24.sp)
@@ -190,9 +189,9 @@ internal fun RecordsScreen(
 }
 
 @Composable
-private fun RecordsCalendarLoading(visible: Boolean) {
+private fun RecordsCalendarLoading() {
     FitnessLoadingState(recordsLoadingMessages, FitnessLoadingVariant.SECTION,
-        Modifier.fillMaxWidth().testTag("records-calendar-loading-content"), visible)
+        Modifier.fillMaxWidth().testTag("records-calendar-loading-content"))
 }
 
 @Composable
