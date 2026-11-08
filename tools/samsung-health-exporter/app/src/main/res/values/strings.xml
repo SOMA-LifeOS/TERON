@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">운동 내보내기 (debug)</string>
+    <string name="export_title">운동 내보내기</string>
+    <string name="export_description">삼성 헬스의 운동과 실제 측정 심박을 Health Connect에 복사합니다. 원본 기록은 유지됩니다.\n이 개발용 도구는 삼성의 서비스가 아니며, 데이터는 기기 밖으로 전송하지 않습니다.</string>
+    <string name="date_label">운동 기록일 (yyyy-MM-dd)</string>
+    <string name="samsung_permission">삼성 헬스 읽기 권한</string>
+    <string name="health_connect_permission">Health Connect 권한</string>
+    <string name="load_workouts">운동 조회</string>
+    <string name="initial_status">날짜와 읽기 권한을 확인한 뒤 운동을 조회하세요.</string>
+    <string name="privacy_information">데이터 사용 안내</string>
+    <string name="health_permissions_granted">Health Connect 권한이 허용됐습니다.</string>
+    <string name="health_permissions_missing">운동·심박 읽기와 쓰기 권한을 모두 허용해야 내보낼 수 있습니다.</string>
+    <string name="samsung_permissions_granted">삼성 헬스 운동 읽기가 허용됐습니다.</string>
+    <string name="samsung_permissions_missing">삼성 헬스 운동 읽기가 허용되지 않았습니다.</string>
+    <string name="health_connect_unavailable">Health Connect를 사용할 수 없습니다.</string>
+    <string name="invalid_date">날짜를 yyyy-MM-dd 형식으로 입력하세요.</string>
+    <string name="samsung_permission_task">삼성 헬스 읽기 권한 요청</string>
+    <string name="load_workouts_task">원본 운동 조회</string>
+    <string name="export_task">내보내기 및 검증</string>
+    <string name="workouts_loaded">삼성 헬스 운동 %1$d건. 내보낼 기록을 선택하세요.</string>
+    <string name="workout_summary">%1$s · %2$s\n%3$s · 실제 심박 %4$d개\n%5$s</string>
+    <string name="no_measured_heart_rate">유효한 원본 심박이 없어 내보낼 수 없습니다.</string>
+    <string name="export_workout">이 운동 내보내기</string>
+    <string name="confirm_title">Health Connect로 복사</string>
+    <string name="confirm_body">%1$s · %2$s\n운동 1건과 측정 심박 %3$d개를 복사합니다.\n출처는 이 내보내기 도구로 표시되며 삼성 헬스 원본은 유지됩니다.</string>
+    <string name="cancel">취소</string>
+    <string name="export_action">내보내기</string>
+    <string name="verified">검증 완료: 운동 %1$d건, 실제 심박 %2$d개.\n쓰기 후 재조회 일치 · 삼성 헬스 원본 보존 확인 · 제외/중복 %3$d개.</string>
+    <string name="task_running">%1$s 중…</string>
+    <string name="task_failed">%1$s 실패 (%2$s). 권한과 원본 데이터를 확인하세요.</string>
+    <string name="privacy_body">데이터 사용 안내\n\n이 개발용 도구는 사용자가 선택한 날짜의 Samsung Health 운동 기록과 운동에 포함된 실제 심박 로그를 읽습니다.\n\n사용자가 선택하고 내보내기를 실행한 운동·심박만 Health Connect에 복사합니다. 다른 앱의 같은 시간 운동이 있으면 중복 방지를 위해 중단합니다. 삼성 헬스가 Health Connect의 운동·심박을 다시 읽을 수 있으면 내보내기를 중단합니다.\n\n삼성 헬스 쓰기 권한은 요청하지 않습니다. 원본 앱의 기록은 변경하거나 삭제하지 않습니다. Fitness 앱의 데이터베이스도 열지 않습니다.\n\n이 앱은 인터넷 권한이 없으며 외부 서버 전송, 원시 심박 로그 기록, 계정 연동을 하지 않습니다. 측정값은 조회·내보내기 동안 메모리에서만 처리하며 앱 백업과 기기 간 데이터 이전은 비활성화합니다.\n\nHealth Connect의 기록 출처는 이 도구로 표시됩니다. 삼성 기본 내보내기 복구를 의미하지 않습니다. 이 도구는 삼성에서 제공하는 서비스가 아니며 개발·검증용입니다.</string>
+</resources>

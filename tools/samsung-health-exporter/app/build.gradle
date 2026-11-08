@@ -1,5 +1,6 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "kotlin-parcelize"
 
 android {
     namespace "com.yeonsik.fitnessbridge"
@@ -22,6 +23,8 @@ androidComponents {
     beforeVariants(selector().withBuildType("release")) { variant -> variant.enable = false }
 }
 dependencies {
+    implementation files("libs/samsung-health-data-api-1.1.0.aar")
+    implementation "com.google.code.gson:gson:2.13.2"
     implementation "androidx.activity:activity-ktx:1.10.1"
     implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.8.7"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"

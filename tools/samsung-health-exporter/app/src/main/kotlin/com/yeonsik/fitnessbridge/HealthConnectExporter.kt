@@ -1,6 +1,7 @@
 package com.yeonsik.fitnessbridge
 
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
@@ -14,6 +15,7 @@ import kotlin.reflect.KClass
 /** Add/update only this utility's stable client IDs. No delete API or Fitness database access. */
 class HealthConnectExporter(context: Context) {
     private val ownPackage = context.packageName
+    private val packageManager = context.packageManager
     private val client = HealthConnectClient.getOrCreate(context)
 
     val permissions = setOf(
@@ -29,12 +31,20 @@ class HealthConnectExporter(context: Context) {
 
     suspend fun export(plan: ExportPlan): Verification {
         check(hasPermissions()) { "Health Connect 운동·심박 읽기/쓰기 권한이 필요합니다." }
+        // Samsung could re-import our copy and turn it into another source workout.
+        val reverseRead = listOf(
+            HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+            HealthPermission.getReadPermission(HeartRateRecord::class),
+        ).any { packageManager.checkPermission(it, "com.sec.android.app.shealth") == PackageManager.PERMISSION_GRANTED }
+        if (reverseRead) throw ExportSafetyException(
+            "중복 방지를 위해 삼성 헬스의 Health Connect 설정에서 운동·심박 읽기를 끈 뒤 다시 시도하세요.",
+        )
         val start = plan.exercise.startTime
         val end = plan.exercise.endTime
         val before = readAll(ExerciseSessionRecord::class, start, end)
-        check(before.none { it.metadata.dataOrigin.packageName != ownPackage }) {
-            "같은 구간에 다른 앱의 운동이 있어 중복 방지를 위해 내보내기를 중단했습니다."
-        }
+        if (before.any { it.metadata.dataOrigin.packageName != ownPackage }) throw ExportSafetyException(
+            "같은 구간에 다른 앱의 운동이 있어 중복 방지를 위해 내보내기를 중단했습니다.",
+        )
         client.insertRecords(plan.records)
         val exercises = readAll(ExerciseSessionRecord::class, start, end).filter {
             it.metadata.dataOrigin.packageName == ownPackage &&
@@ -72,3 +82,6 @@ class HealthConnectExporter(context: Context) {
         return rows
     }
 }
+
+/** Only our fixed safety messages may be shown; SDK exception details stay private. */
+internal class ExportSafetyException(message: String) : IllegalStateException(message)
