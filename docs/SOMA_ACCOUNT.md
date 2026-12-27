@@ -1,4 +1,12 @@
-# TERON SOMA 계정 (개발 환경)
+# TERON SOMA 계정
+
+## 운영 연결
+
+Android는 `TERON_SOMA_PROJECT_REF`를 환경 변수 또는 로컬 빌드 설정에 넣는다. iOS는 동일한 이름의 Xcode 빌드 설정을 사용한다. 값은 SOMA 프로젝트의 공개 식별자 20자다. 연결된 앱의 첫 화면에서 로그인하거나 **아이디 없이 사용**으로 기기 기록을 연다. **설정 → SOMA 계정**에서 다시 로그인하고 주소 인증 및 로그아웃을 관리한다.
+
+COTEK과 같은 아이디 또는 인증된 이메일로 로그인한다. 앱은 `soma-teron`에서 별도의 세션을 받아 프로세스 메모리에서만 사용한다. 앱을 종료하면 다시 로그인한다. 모든 기기 로그아웃은 같은 SOMA 계정의 다른 앱에도 적용된다. 운동 기록의 소유자와 기존 동기화 설정은 유지한다.
+
+## 개발 환경
 
 TERON의 **설정 → 계정 및 앱 정보 → SOMA 계정 (개발 환경)**에서 SOMA 통합 계정을 만들고 로그인한다. 이 기능은 SOMA Foundation의 Identity API(`openapi.json` 1.0.0)를 그대로 쓴다. 실제 SSO(앱 간 세션 공유)는 범위 밖이다. LATO와 같은 이메일·비밀번호로 각 앱에서 따로 로그인하고, 두 앱은 같은 `soma_user_id`를 받는다.
 
@@ -12,7 +20,7 @@ SOMA 세션은 기존 Personal OS/Supabase 로그인과 완전히 분리돼 있�
 | qa | `""` | false | 없음 |
 | release | `""` | false | 없음 |
 
-`SomaEnvironment.fromBuild`는 `local-dev`만 `http://127.0.0.1:58421`로 바꾸고 그 밖의 값은 null로 둔다. 환경이 null이면 메뉴가 없고 Activity를 직접 열어도 "사용할 수 없음"만 표시한다. 운영 주소는 정의하지 않았다. 운영 TLS와 이메일 확인이 준비되기 전에는 실제 사용자에게 배포하지 않는다.
+`SomaEnvironment.fromBuild`는 `local-dev`만 `http://127.0.0.1:58421`로 바꾸고 그 밖의 값은 null로 둔다. 환경이 null이면 메뉴가 없고 Activity를 직접 열어도 "사용할 수 없음"만 표시한다. 위 표는 프로젝트 식별자가 없는 빌드에 적용된다. QA 빌드는 개발용과 운영용 연결을 모두 비활성화한다.
 
 - Foundation의 합성 이메일 제한(`@example.test`)과 로컬 자동 이메일 확인을 그대로 따르고 화면에도 그렇게 표시한다.
 - 평문 HTTP는 debug 소스셋의 `app/src/debug/res/xml/soma_dev_network_security.xml`에서 `127.0.0.1`·`localhost`만 허용한다. main 매니페스트의 `usesCleartextTraffic=false`는 그대로다. `AndroidSomaTransport`도 http는 루프백만, 그 밖은 https만 받으며 프록시·리디렉션·캐시를 쓰지 않고 응답을 64KB로 제한한다.
@@ -29,7 +37,7 @@ SOMA 세션은 기존 Personal OS/Supabase 로그인과 완전히 분리돼 있�
 adb reverse tcp:58421 tcp:58421
 ```
 
-iOS 호스트(SwiftUI)에는 SOMA 계정 화면을 연결하지 않았다. 공통 로직은 `:shared` commonMain에 있지만 iOS 보안 저장소(Keychain)와 전송 계층은 구현·검증하지 않았다.
+iOS에서는 SwiftUI 호스트에 공통 Compose 계정 화면을 연결한다. 개발용 세션은 기존 로컬 Keychain을 사용한다.
 
 ## 화면과 동작
 

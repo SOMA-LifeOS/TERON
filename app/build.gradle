@@ -20,6 +20,11 @@ def localOrEnvironment = { String propertyName, String environmentName ->
             ?: ""
 }
 
+def somaProject = localOrEnvironment("TERON_SOMA_PROJECT_REF", "TERON_SOMA_PROJECT_REF").trim()
+if (somaProject && !(somaProject ==~ /[a-z0-9]{20}/)) {
+    throw new GradleException("Invalid TERON_SOMA_PROJECT_REF")
+}
+
 def mapsApiKey = localOrEnvironment("MAPS_API_KEY", "MAPS_API_KEY").trim()
 
 def configuredFitnessSurface = localProperties.containsKey("FITNESS_SURFACE")
@@ -116,7 +121,8 @@ android {
         buildConfigField "String", "NUTRITION_SUPABASE_ANON_KEY", buildConfigString("")
         buildConfigField "String", "PRICETRACE_SUPABASE_URL", buildConfigString("")
         buildConfigField "String", "PRICETRACE_SUPABASE_ANON_KEY", buildConfigString("")
-        // SOMA identity has no production issuer yet: no environment unless a build type opts in.
+        // The public project reference enables the production login. No service credentials are embedded.
+        buildConfigField "String", "SOMA_PROJECT_REF", buildConfigString(somaProject)
         buildConfigField "String", "SOMA_IDENTITY_ENV", buildConfigString("")
         buildConfigField "boolean", "SOMA_DEV_PRODUCT_PROOF", "false"
     }
@@ -144,12 +150,13 @@ android {
     buildTypes {
         debug {
             debuggable true
-            // Loopback development Foundation only (synthetic @example.test accounts).
-            buildConfigField "String", "SOMA_IDENTITY_ENV", buildConfigString("local-dev")
-            buildConfigField "boolean", "SOMA_DEV_PRODUCT_PROOF", "true"
+            // Use the loopback Foundation when no production project was selected.
+            buildConfigField "String", "SOMA_IDENTITY_ENV", buildConfigString(somaProject ? "" : "local-dev")
+            buildConfigField "boolean", "SOMA_DEV_PRODUCT_PROOF", somaProject ? "false" : "true"
         }
         qa {
             initWith debug
+            buildConfigField "String", "SOMA_PROJECT_REF", buildConfigString("")
             debuggable true
             buildConfigField "String", "SOMA_IDENTITY_ENV", buildConfigString("")
             buildConfigField "boolean", "SOMA_DEV_PRODUCT_PROOF", "false"

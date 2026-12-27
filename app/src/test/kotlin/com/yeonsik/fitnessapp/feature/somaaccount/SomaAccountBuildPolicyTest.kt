@@ -25,8 +25,14 @@ class SomaAccountBuildPolicyTest {
     }
 
     @Test
-    fun debugBuildUsesOnlyTheLocalDevelopmentEnvironment() {
+    fun debugBuildSeparatesProductionAndDevelopment() {
         // testDebugUnitTest runs against the debug BuildConfig.
+        if (TeronSomaAccount.connected) {
+            assertEquals("", BuildConfig.SOMA_IDENTITY_ENV)
+            assertEquals(false, BuildConfig.SOMA_DEV_PRODUCT_PROOF)
+            assertEquals(null, TeronSomaAccount.environment)
+            return
+        }
         assertEquals("local-dev", BuildConfig.SOMA_IDENTITY_ENV)
         val environment = TeronSomaAccount.environment!!
         assertEquals("http://127.0.0.1:58421", environment.baseUrl)

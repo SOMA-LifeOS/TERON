@@ -1,0 +1,34 @@
+{
+  "product": "TERON",
+  "version": "1.1",
+  "spec": "https://github.com/Yeon-sik/SOMA/tree/e4654c38e6b3e4690b77f1d59f46f75fc9d0cb06/design/auth",
+  "implementation": [
+    "shared/src/commonMain/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronAccount.kt",
+    "shared/src/commonMain/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginScreen.kt",
+    "shared/src/commonMain/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginState.kt",
+    "app/src/main/kotlin/com/yeonsik/fitnessapp/feature/somaaccount/SomaAccountActivity.kt",
+    "shared/src/iosMain/kotlin/com/yeonsik/fitness/shared/core/somaaccount/IosSomaAccount.kt",
+    "iosApp/iosApp/SomaDevelopment.swift"
+  ],
+  "tests": {
+    "entry": [
+      "shared/src/commonTest/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginTest.kt"
+    ],
+    "guest": [
+      "shared/src/commonTest/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginTest.kt"
+    ],
+    "signup": [
+      "shared/src/commonTest/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginTest.kt"
+    ],
+    "account": [
+      "shared/src/commonTest/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginTest.kt"
+    ],
+    "isolation": [
+      "shared/src/commonTest/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginTest.kt",
+      "app/src/test/kotlin/com/yeonsik/fitnessapp/feature/somaaccount/SomaAccountBuildPolicyTest.kt"
+    ],
+    "accessibility": [
+      "shared/src/commonTest/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginTest.kt"
+    ]
+  }
+}

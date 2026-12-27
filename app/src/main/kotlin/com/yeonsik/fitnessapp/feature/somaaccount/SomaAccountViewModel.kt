@@ -14,6 +14,14 @@ import kotlinx.coroutines.launch
 
 /** TERON's SOMA account. Independent of the Personal OS / Supabase login and local records. */
 internal object TeronSomaAccount {
+    val connected get() = BuildConfig.SOMA_PROJECT_REF.isNotEmpty()
+    val production by lazy {
+        com.yeonsik.fitness.shared.core.somaaccount.TeronAccount(
+            AndroidSomaTransport("https://${BuildConfig.SOMA_PROJECT_REF}.supabase.co"),
+            java.util.UUID.randomUUID().toString()
+        )
+    }
+
     val environment: SomaEnvironment?
         get() = SomaEnvironment.fromBuild(BuildConfig.SOMA_IDENTITY_ENV, BuildConfig.SOMA_DEV_PRODUCT_PROOF)
 
