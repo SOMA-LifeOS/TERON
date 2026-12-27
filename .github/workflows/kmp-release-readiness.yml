@@ -350,6 +350,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     env:
+      TERON_SOMA_PROJECT_REF: ${{ vars.TERON_SOMA_PROJECT_REF }}
       # Kotlin/Native Release LTO links Compose into the static iPhone framework.
       GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx5g -Dorg.gradle.workers.max=2'
     steps:

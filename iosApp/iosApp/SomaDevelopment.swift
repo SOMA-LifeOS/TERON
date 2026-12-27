@@ -1,9 +1,9 @@
 import SwiftUI
+import YeonsikShared
 
 #if DEBUG && targetEnvironment(simulator)
 import Foundation
 import Security
-import YeonsikShared
 #endif
 
 enum SomaDevelopment {
@@ -15,11 +15,27 @@ enum SomaDevelopment {
         #endif
     }
 
-    static let enabled = configured(ProcessInfo.processInfo.environment)
+    static let project: String? = {
+        guard let ref = Bundle.main.object(forInfoDictionaryKey: "TeronSomaProject") as? String,
+              ref.range(of: "^[a-z0-9]{20}$", options: .regularExpression) != nil else { return nil }
+        return ref
+    }()
+    static let enabled = project != nil || configured(ProcessInfo.processInfo.environment)
 }
 
 struct SomaDevelopmentView: View {
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
+        if let account = TeronAccountContainer.account {
+            TeronAccountContainer(account: account, close: { dismiss() })
+                .navigationBarBackButtonHidden()
+                .toolbar(.hidden, for: .navigationBar)
+        } else {
+            development
+        }
+    }
+
+    @ViewBuilder private var development: some View {
         #if DEBUG && targetEnvironment(simulator)
         if SomaDevelopment.enabled {
             SomaAccountContainer().navigationTitle("SOMA 계정").navigationBarTitleDisplayMode(.inline)
@@ -47,6 +63,8 @@ private struct SomaAccountContainer: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
 
+#endif
+
 private final class SomaRedirectPolicy: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
@@ -55,6 +73,7 @@ private final class SomaRedirectPolicy: NSObject, URLSessionTaskDelegate {
     }
 }
 
+#if DEBUG && targetEnvironment(simulator)
 /// The endpoint and platform adapter are absent from the Swift release target.
 /// Only the one TERON development session is addressable, independent of workout sync and Memo.
 final class SomaLocalPlatform: NSObject, SomaDevelopmentPlatform {
@@ -116,12 +135,16 @@ final class SomaLocalPlatform: NSObject, SomaDevelopmentPlatform {
         }
         let outgoing = request
         Task {
-            let response = await Self.send(outgoing)
+            let response = await SomaHTTP.send(outgoing)
             reply.complete(response: response)
         }
     }
 
-    private static func send(_ request: URLRequest) async -> SomaHttpResponse? {
+}
+#endif
+
+private enum SomaHTTP {
+    static func send(_ request: URLRequest) async -> SomaHttpResponse? {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.urlCredentialStorage = nil
@@ -148,4 +171,45 @@ final class SomaLocalPlatform: NSObject, SomaDevelopmentPlatform {
         }
     }
 }
-#endif
+
+struct TeronAccountContainer: UIViewControllerRepresentable {
+    static let account: IosTeronAccount? = SomaDevelopment.project.map { project in
+        IosTeronAccount(platform: TeronAccountPlatform(project: project), project: project,
+                        installation: UUID().uuidString.lowercased())
+    }
+    let account: IosTeronAccount
+    let close: () -> Void
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        account.makeViewController(close: close)
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}
+
+private final class TeronAccountPlatform: NSObject, SomaDevelopmentPlatform {
+    let project: String
+    init(project: String) { self.project = project }
+    func readSession() -> String? { nil }
+    func writeSession(value: String?) -> Bool { false }
+
+    func request(base: String, method: String, path: String, bearer: String?, body: String?, reply: SomaDevelopmentReply) {
+        guard base == "https://" + project + ".supabase.co", method == "POST",
+              path.hasPrefix("/functions/v1/soma-teron/v1/"),
+              path.range(of: "^/[a-z0-9/-]+$", options: .regularExpression) != nil,
+              let url = URL(string: base + path), let body else {
+            reply.complete(response: nil)
+            return
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let bearer { request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
+        request.httpBody = Data(body.utf8)
+        let outgoing = request
+        Task {
+            let response = await SomaHTTP.send(outgoing)
+            reply.complete(response: response)
+        }
+    }
+}

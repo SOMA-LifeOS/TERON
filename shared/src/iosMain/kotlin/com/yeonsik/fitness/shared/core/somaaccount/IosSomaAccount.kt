@@ -28,3 +28,29 @@ class IosSomaAccount(platform: SomaDevelopmentPlatform, environmentId: String, p
         }
     }
 }
+
+class IosTeronAccount(private val platform: SomaDevelopmentPlatform, project: String, installation: String) {
+    private val base = "https://$project.supabase.co"
+    private val transport = object : SomaHttpTransport {
+        override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?): SomaHttpResponse =
+            kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+                platform.request(base, method, path, bearer, jsonBody, object : SomaDevelopmentReply {
+                    override fun complete(response: SomaHttpResponse?) {
+                        if (!continuation.isActive) return
+                        if (response == null) continuation.resumeWith(Result.failure(SomaNetworkException()))
+                        else continuation.resumeWith(Result.success(response))
+                    }
+                })
+            }
+    }
+    private val account = TeronAccount(transport, installation)
+
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    fun makeViewController(close: () -> Unit): UIViewController = ComposeUIViewController {
+        IosFitnessTheme {
+            TeronLoginScreen(account, close) { onBack ->
+                androidx.compose.ui.backhandler.BackHandler(onBack = onBack)
+            }
+        }
+    }
+}

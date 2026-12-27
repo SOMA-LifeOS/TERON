@@ -29,8 +29,32 @@ import com.yeonsik.fitnessapp.core.ui.*
 
 /** Opened from Settings. Shows nothing usable unless the build has a SOMA environment. */
 class SomaAccountActivity : ComponentActivity() {
+    companion object {
+        @JvmStatic
+        fun openAtLaunch(host: ComponentActivity) {
+            if (TeronSomaAccount.connected && TeronSomaAccount.production.profile == null) {
+                host.startActivity(android.content.Intent(host, SomaAccountActivity::class.java))
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (TeronSomaAccount.connected) {
+            setContent {
+                val mode = intent.getStringExtra("theme")
+                FitnessComposeTheme(dark = when (mode) {
+                    "dark" -> true
+                    "light" -> false
+                    else -> isSystemInDarkTheme()
+                }) {
+                    TeronLoginScreen(TeronSomaAccount.production, ::finish) { onBack ->
+                        BackHandler(onBack = onBack)
+                    }
+                }
+            }
+            return
+        }
         val model = ViewModelProvider(this)[SomaAccountViewModel::class.java]
         setContent {
             val mode = intent.getStringExtra("theme")

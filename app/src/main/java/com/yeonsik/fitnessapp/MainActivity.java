@@ -167,6 +167,9 @@ public final class MainActivity extends ComponentActivity implements AppUiAction
         settingsViewModel.getUiState().observe(this, state -> configureWindow());
         handleDebugSessionProvisioning(getIntent());
         handleCardioIntent(getIntent());
+        if (savedInstanceState == null) {
+            com.yeonsik.fitnessapp.feature.somaaccount.SomaAccountActivity.openAtLaunch(this);
+        }
     }
 
 

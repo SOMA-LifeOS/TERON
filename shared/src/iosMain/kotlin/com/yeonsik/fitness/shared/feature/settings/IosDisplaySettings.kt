@@ -84,7 +84,7 @@ fun makeDisplaySettingsViewController(
                 )
                 Text("계정 및 앱 정보", style = MaterialTheme.typography.titleMedium)
                 if (openSoma != null) {
-                    OutlinedButton(openSoma, Modifier.fillMaxWidth()) { Text("SOMA 계정 (개발 환경)") }
+                    OutlinedButton(openSoma, Modifier.fillMaxWidth()) { Text("SOMA 계정") }
                 }
                 SettingsAppInformation("TERON", version, includeMeals = false)
             }
