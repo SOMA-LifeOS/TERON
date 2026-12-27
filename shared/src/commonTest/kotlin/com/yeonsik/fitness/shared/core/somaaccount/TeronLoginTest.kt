@@ -14,6 +14,30 @@ class TeronLoginTest {
     private val response = """{"account":"$user","expires":"2099-01-01T00:00:00Z","token":"$token","email":null,"emailVerified":false}"""
 
     @Test
+    fun uploadsUseConfirmedSessionOnly() = runTest {
+        var saves = 0
+        val account = TeronAccount(object : SomaHttpTransport {
+            override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?): SomaHttpResponse {
+                if (path.endsWith("/sessions")) return SomaHttpResponse(200, response)
+                assertTrue(path.endsWith("/records/save"))
+                assertEquals(token, bearer)
+                val body = Json.parseToJsonElement(jsonBody!!).jsonObject
+                assertEquals(setOf("installation", "consent", "records"), body.keys)
+                assertEquals("android-records-v1", body.getValue("consent").jsonPrimitive.content)
+                saves++
+                return SomaHttpResponse(200, """{"account":"$user","saved":1}""")
+            }
+        }, installation)
+        account.login("sample-id", password)
+        val confirmed = checkNotNull(account.profile)
+        val rows = listOf(buildJsonObject { put("kind", "weight") })
+        account.saveRecords(confirmed, rows)
+        account.login("another", password)
+        assertFailsWith<TeronAccount.Failure> { account.saveRecords(confirmed, rows) }
+        assertEquals(1, saves)
+    }
+
+    @Test
     fun loginAndLogout() = runTest {
         val paths = mutableListOf<String>()
         val account = TeronAccount(object : SomaHttpTransport {

@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
 @Composable
-fun TeronLoginScreen(account: TeronAccount, close: () -> Unit, systemBack: @Composable (() -> Unit) -> Unit) {
+fun TeronLoginScreen(account: TeronAccount, close: () -> Unit, records: (@Composable () -> Unit)? = null, systemBack: @Composable (() -> Unit) -> Unit) {
     val form = remember(account) { TeronLoginState(account) }
     val scope = rememberCoroutineScope()
     val revision by form.changes.collectAsState()
@@ -68,7 +68,7 @@ fun TeronLoginScreen(account: TeronAccount, close: () -> Unit, systemBack: @Comp
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
                         .padding(start = inset, end = inset, top = if (short) 12.dp else 24.dp,
                             bottom = if (short) 20.dp else 32.dp), verticalArrangement = Arrangement.Center) {
-                        FormBody(form, revision, close, { scope.launch { form.submit(close) } }, short)
+                        FormBody(form, revision, close, { scope.launch { form.submit { if (records == null) close() } } }, short, records)
                     }
                 }
             }
@@ -77,7 +77,7 @@ fun TeronLoginScreen(account: TeronAccount, close: () -> Unit, systemBack: @Comp
 }
 
 @Composable
-private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, submit: () -> Unit, short: Boolean) {
+private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, submit: () -> Unit, short: Boolean, records: (@Composable () -> Unit)?) {
     val scope = rememberCoroutineScope()
     val page = remember(revision) { form.page }
     val profile = form.account.profile
@@ -119,6 +119,7 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
     }
     if (page == Page.INVITE) LoginField(form, revision, Input.INVITE, "초대 코드", "초대 코드 64자리 붙여넣기", submit)
     if (page == Page.ACCOUNT && profile != null) {
+        if (!form.busy) records?.invoke()
         Text(profile.login, style = MaterialTheme.typography.titleMedium)
         Text(when {
             profile.verified -> "이메일 인증 완료 · ${profile.email}"
@@ -187,6 +188,7 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
         }
         if (login) TextButton({ form.show(Page.HELP) }, enabled = !form.locked) { Text("로그인 도움말") }
     }
+    if (login && !form.busy) records?.invoke()
     if (!form.managing) Text("아이디 없이 작성한 기록은 이 기기에만 저장됩니다.", style = MaterialTheme.typography.bodySmall)
 }
 

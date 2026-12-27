@@ -98,6 +98,17 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
         proof = token
     }
 
+    suspend fun saveRecords(expected: Profile, records: List<JsonObject>) {
+        if (profile !== expected || expired) throw Failure("expired")
+        require(records.size in 1..50)
+        val result = post("records/save", true) {
+            put("consent", "android-records-v1")
+            put("records", JsonArray(records))
+        }
+        if (profile !== expected || result["saved"]?.jsonPrimitive?.intOrNull != records.size)
+            throw Failure("unavailable")
+    }
+
     suspend fun checkSession() {
         post("me", true)
     }
