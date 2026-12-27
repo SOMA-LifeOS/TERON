@@ -15,6 +15,7 @@ xcodebuild \
     -sdk iphoneos \
     -destination 'generic/platform=iOS' \
     -derivedDataPath "$derived_data" \
+    TERON_SOMA_PROJECT_REF="${TERON_SOMA_PROJECT_REF:-}" \
     ARCHS=arm64 \
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO \
@@ -22,6 +23,9 @@ xcodebuild \
     build
 
 plist="$app/Info.plist"
+if [[ -n "${TERON_SOMA_PROJECT_REF:-}" ]]; then
+    [[ "$(plutil -extract TeronSomaProject raw -o - "$plist")" == "$TERON_SOMA_PROJECT_REF" ]]
+fi
 executable="$(plutil -extract CFBundleExecutable raw -o - "$plist")"
 [[ "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" == 'com.yeonsik.fitness.iosproof' ]]
 [[ "$(plutil -extract CFBundleSupportedPlatforms.0 raw -o - "$plist")" == 'iPhoneOS' ]]
