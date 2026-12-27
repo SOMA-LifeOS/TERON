@@ -60,6 +60,10 @@ internal fun RecordUpload(account: TeronAccount, source: DeviceRecords) {
                 else -> "올릴 항목을 선택하세요."
             }
         } catch (e: CancellationException) { throw e }
+        catch (_: MissingSource) {
+            status = if (profile == null) "연결한 SOMA 계정으로 로그인한 뒤 기록을 확인하세요."
+                else "이 계정에 연결된 기기 기록이 없습니다. 설정에서 기존 동기화 계정으로 로그인한 뒤 다시 열어 주세요."
+        }
         catch (_: Exception) { status = "기록을 준비할 수 없습니다. 기존 기기 계정과 기록을 확인하세요." }
     }
     val counts = remember(snapshot) { snapshot?.records?.groupingBy { it.kind() }?.eachCount().orEmpty() }
@@ -101,6 +105,8 @@ internal fun RecordUpload(account: TeronAccount, source: DeviceRecords) {
                 scope.launch {
                     var saved = 0
                     try {
+                        check(account.profile === profile)
+                        source.rememberSource(data, checkNotNull(account.activeAccountId))
                         val batches = withContext(Dispatchers.Default) { uploadBatches(data.records.filter { it.kind() in selected }) }
                         for (batch in batches) {
                             status = "저장 확인 $saved / $total"

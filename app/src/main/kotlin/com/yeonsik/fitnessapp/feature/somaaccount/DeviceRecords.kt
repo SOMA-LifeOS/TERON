@@ -53,9 +53,38 @@ private class Root(val kind: String, val id: String, val day: String, var update
 
 internal data class DeviceSnapshot(val source: String, val records: List<JsonObject>)
 
-internal class DeviceRecords(context: Context) {
+internal fun resolveSource(current: String, account: String?, verified: String?): String {
+    if (current.isNotBlank()) return current
+    if (account.isNullOrBlank()) throw MissingSource()
+    val link = verified?.trim()?.split('|')
+    if (link?.size != 2 || link[0] != account || link[1].isBlank()) throw MissingSource()
+    return link[1]
+}
+
+internal class MissingSource : Exception()
+
+internal class DeviceRecords(context: Context, private val accountId: () -> String?) {
     private val app = context.applicationContext
-    private fun owner() = SupabaseConfigStore(app).load().userId
+    // A legacy sign-out clears its user ID. Only a previously confirmed pair can
+    // recover that source. Never pick the first user in Room or restore tokens.
+    private val binding = java.io.File(app.noBackupFilesDir, "teron-record-source-v1")
+    private fun owner() = resolveSource(SupabaseConfigStore(app).load().userId, accountId(),
+        if (binding.isFile) binding.readText() else null)
+
+    suspend fun rememberSource(snapshot: DeviceSnapshot, expected: String) = withContext(Dispatchers.IO) {
+        check(accountId() == expected && owner() == snapshot.source)
+        if (!binding.exists()) {
+            val file = android.util.AtomicFile(binding)
+            val stream = file.startWrite()
+            try {
+                stream.write("$expected|${snapshot.source}".toByteArray())
+                file.finishWrite(stream)
+            } catch (e: Exception) {
+                file.failWrite(stream)
+                throw e
+            }
+        }
+    }
     suspend fun stillCurrent(snapshot: DeviceSnapshot) = withContext(Dispatchers.IO) { owner() == snapshot.source }
 
     suspend fun read(): DeviceSnapshot = withContext(Dispatchers.IO) {

@@ -49,7 +49,7 @@ class SomaAccountActivity : ComponentActivity() {
                     else -> isSystemInDarkTheme()
                 }) {
                     TeronLoginScreen(TeronSomaAccount.production, ::finish, records = {
-                        RecordUpload(TeronSomaAccount.production, remember { DeviceRecords(applicationContext) })
+                        RecordUpload(TeronSomaAccount.production, remember { DeviceRecords(applicationContext) { TeronSomaAccount.production.activeAccountId } })
                     }) { onBack ->
                         BackHandler(onBack = onBack)
                     }

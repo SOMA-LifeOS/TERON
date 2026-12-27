@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RecordUploadTest {
+    @Test fun onlyRecoverPreviouslyVerifiedPair() {
+        assertEquals("legacy", resolveSource("", "account", "account|legacy"))
+        assertEquals("current", resolveSource("current", "account", "account|legacy"))
+        for (account in listOf(null, "other", "")) {
+            assertTrue(runCatching { resolveSource("", account, "account|legacy") }.exceptionOrNull() is MissingSource)
+        }
+        assertTrue(runCatching { resolveSource("", "account", null) }.exceptionOrNull() is MissingSource)
+    }
+
     @Test fun respectsByteAndCountLimitsWithoutDroppingRecords() {
         val small = buildJsonObject { put("kind", "meal") }
         val large = buildJsonObject { put("menu", "가".repeat(24000)) }

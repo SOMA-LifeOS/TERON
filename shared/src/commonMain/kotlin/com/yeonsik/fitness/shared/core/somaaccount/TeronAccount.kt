@@ -14,6 +14,7 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
     var profile: Profile? = null
         private set
     private var owner: String? = null
+    val activeAccountId: String? get() = owner.takeIf { profile != null && !expired }
     private var proof: String? = null
     val expired get() = profile != null && (proof == null || profile!!.expiry <= Clock.System.now())
 
