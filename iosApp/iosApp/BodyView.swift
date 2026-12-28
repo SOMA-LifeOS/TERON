@@ -54,7 +54,7 @@ struct SettingsController: UIViewControllerRepresentable {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         return IosDisplaySettingsKt.makeDisplaySettingsViewController(
             account: account, version: version ?? "확인할 수 없음", onFileAction: onFileAction,
-            openInformation: openInformation, openSoma: openSoma
+            openInformation: openInformation, openSoma: openSoma, somaAccount: TeronAccountContainer.account
         )
     }
 

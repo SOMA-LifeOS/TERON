@@ -119,13 +119,14 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
     }
     if (page == Page.INVITE) LoginField(form, revision, Input.INVITE, "초대 코드", "초대 코드 64자리 붙여넣기", submit)
     if (page == Page.ACCOUNT && profile != null) {
-        if (!form.busy) records?.invoke()
         Text(profile.login, style = MaterialTheme.typography.titleMedium)
         Text(when {
+            profile.verified && profile.login == profile.email -> "이메일 인증 완료"
             profile.verified -> "이메일 인증 완료 · ${profile.email}"
             profile.email == null -> "이메일 미등록"
             else -> "이메일 미인증"
         })
+        if (!form.busy && !form.account.expired) records?.invoke()
     }
     if (signup || pending) LoginField(form, revision, Input.EMAIL, if (page == Page.INVITE) "이메일 (선택)" else "이메일",
         "name@example.com", submit, last = page != Page.INVITE)
@@ -175,6 +176,8 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
     if (ticket != null) TextButton(form::back, enabled = !form.locked) { Text("이메일 수정 또는 코드 다시 받기") }
     if (page == Page.ACCOUNT) {
         Text(if (form.account.expired) "세션 만료" else "로그인 중 · 앱을 종료하면 다시 로그인해야 합니다.")
+        if (!form.account.expired) Text("모든 기기에서 로그아웃하면 다른 SOMA 앱의 로그인도 종료됩니다.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton({ scope.launch { form.logout(false) } }, enabled = !form.busy) { Text("이 기기에서 로그아웃") }
         TextButton({ scope.launch { form.logout(true) } }, enabled = !form.busy && !form.account.expired) { Text("모든 기기에서 로그아웃") }
     }

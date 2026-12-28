@@ -16,7 +16,14 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.yeonsik.fitness.shared.core.somaaccount.SomaHttpResponse
+import com.yeonsik.fitness.shared.core.somaaccount.SomaHttpTransport
+import com.yeonsik.fitness.shared.core.somaaccount.TeronAccount
+import com.yeonsik.fitness.shared.core.somaaccount.TeronAccountSettings
+import com.yeonsik.fitness.shared.core.somaaccount.TeronLoginScreen
 import com.yeonsik.fitness.shared.feature.workout.model.MassUnit
+import com.yeonsik.fitnessapp.feature.somaaccount.TeronSomaAccount
+import kotlinx.coroutines.runBlocking
 import com.yeonsik.fitnessapp.config.SupabaseConfig
 import com.yeonsik.fitnessapp.core.ui.FitnessComposeTheme
 import org.junit.Assert.assertEquals
@@ -41,6 +48,54 @@ class SettingsUsabilityUiTest {
             }
         }
     } as SettingsScreenActions
+
+    @Test fun somaEntryPrecedesLegacySyncOnlyWhenAvailable() {
+        show()
+        val entry = compose.onNodeWithTag("settings-soma-account")
+        if (!TeronSomaAccount.connected && TeronSomaAccount.environment == null) {
+            entry.assertDoesNotExist()
+            return
+        }
+        entry.assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
+        check(entry.getUnclippedBoundsInRoot().bottom <=
+            compose.onNodeWithText("지금 동기화").getUnclippedBoundsInRoot().top)
+        assertEquals(0, calls.size)
+    }
+
+    @Test fun sharedAccountEntryOpensManagementAndReflectsLogout() {
+        val owner = "51c83506-cddc-4d0e-b513-89c3025e58fa"
+        val account = TeronAccount(object : SomaHttpTransport {
+            override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?): SomaHttpResponse {
+                val body = when (path.substringAfter("/v1/soma-teron/v1/")) {
+                    "sessions" -> """{"account":"$owner","emailVerified":true,"email":"sample@example.test","token":"${"a".repeat(64)}","expires":"2099-01-01T00:00:00Z"}"""
+                    "me", "sessions/end" -> """{"account":"$owner"}"""
+                    else -> error("Unexpected request")
+                }
+                return SomaHttpResponse(200, body)
+            }
+        }, "fixture")
+        val managing = mutableStateOf(false)
+        compose.setContent {
+            FitnessComposeTheme(false) {
+                if (managing.value) {
+                    TeronLoginScreen(account, close = { managing.value = false }) { }
+                } else {
+                    Column(Modifier.width(320.dp).padding(12.dp)) {
+                        TeronAccountSettings(account) { managing.value = true }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("SOMA 로그인").assertIsDisplayed()
+        runBlocking { account.login("sample-user", "synthetic-only") }
+        compose.onNodeWithText("sample-user · 이메일 인증 완료").assertIsDisplayed()
+        compose.onNodeWithText("SOMA 계정 관리").performClick()
+        compose.onNodeWithText("계정 관리").assertIsDisplayed()
+        compose.onNodeWithText("이 기기에서 로그아웃").performScrollTo().performClick()
+        compose.onNodeWithText("아이디 없이 사용").performScrollTo().performClick()
+        compose.onNodeWithText("SOMA 로그인").assertIsDisplayed()
+        compose.onNodeWithText("sample-user", substring = true).assertDoesNotExist()
+    }
 
     @Test fun allSixDataActionsRemainReachableAfterGrouping() {
         show()

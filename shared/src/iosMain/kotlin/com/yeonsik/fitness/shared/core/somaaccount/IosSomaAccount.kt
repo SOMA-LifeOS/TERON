@@ -43,7 +43,7 @@ class IosTeronAccount(private val platform: SomaDevelopmentPlatform, project: St
                 })
             }
     }
-    private val account = TeronAccount(transport, installation)
+    internal val account = TeronAccount(transport, installation)
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     fun makeViewController(close: () -> Unit): UIViewController = ComposeUIViewController {

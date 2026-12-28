@@ -1,10 +1,12 @@
 package com.yeonsik.fitness.shared.core.somaaccount
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import kotlin.test.*
+import kotlin.time.Clock
 
 class TeronLoginTest {
     private val user = "4ddf1a03-5114-4cd2-a39a-47c890acf0af"
@@ -12,6 +14,60 @@ class TeronLoginTest {
     private val token = "a".repeat(64)
     private val password = "synthetic-only-123"
     private val response = """{"account":"$user","expires":"2099-01-01T00:00:00Z","token":"$token","email":null,"emailVerified":false}"""
+
+    @Test
+    fun settingsFollowLoginVerificationRevocationAndLogout() = runTest {
+        val paths = mutableListOf<String>()
+        val account = TeronAccount(object : SomaHttpTransport {
+            override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?): SomaHttpResponse {
+                paths += path.substringAfter("/v1/soma-teron/v1/")
+                return when (paths.last()) {
+                    "sessions" -> SomaHttpResponse(200, response)
+                    "me/email/confirm" -> SomaHttpResponse(200,
+                        """{"account":"$user","email":"sample@example.org","emailVerified":true}""")
+                    "me" -> SomaHttpResponse(401, """{"error":"expired"}""")
+                    else -> fail("Unexpected request")
+                }
+            }
+        }, installation)
+        val labels = mutableListOf<String?>()
+        backgroundScope.launch { account.settings.collect { labels += it?.detail(Clock.System.now()) } }
+        testScheduler.runCurrent()
+        account.login("sample-id", password)
+        testScheduler.runCurrent()
+        val current = checkNotNull(account.currentSummary)
+        assertTrue(current.expiredAt(current.profile.expiry))
+        assertEquals(Page.ACCOUNT, TeronLoginState(account).page)
+        account.confirm("sample@example.org", TeronAccount.Ticket(token, current.profile.expiry), "123456", null)
+        testScheduler.runCurrent()
+        assertEquals(user, account.activeAccountId)
+        assertFailsWith<TeronAccount.Failure> { account.checkSession() }
+        testScheduler.runCurrent()
+        assertNull(account.activeAccountId)
+        TeronLoginState(account).logout(false)
+        testScheduler.runCurrent()
+        assertEquals(listOf(null, "sample-id · 이메일 미등록", "sample-id · 이메일 인증 완료",
+            "세션 만료 · 다시 로그인해 주세요", null), labels)
+        assertEquals(listOf("sessions", "me/email/confirm", "me"), paths)
+    }
+
+    @Test
+    fun delayedLogoutDoesNotClearTheNextLogin() = runTest {
+        val waiting = CompletableDeferred<SomaHttpResponse>()
+        val account = TeronAccount(object : SomaHttpTransport {
+            override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?): SomaHttpResponse {
+                if (path.endsWith("/sessions")) return SomaHttpResponse(200, response.replace("null", "\"pending@example.org\""))
+                return waiting.await()
+            }
+        }, installation)
+        account.login("first-user", password)
+        val ending = launch { TeronLoginState(account).logout(true) }
+        testScheduler.runCurrent()
+        account.login("next-user", password)
+        waiting.complete(SomaHttpResponse(401, """{"error":"expired"}"""))
+        ending.join()
+        assertEquals("next-user · 이메일 미인증", account.currentSummary?.detail(Clock.System.now()))
+    }
 
     @Test
     fun uploadsUseConfirmedSessionOnly() = runTest {

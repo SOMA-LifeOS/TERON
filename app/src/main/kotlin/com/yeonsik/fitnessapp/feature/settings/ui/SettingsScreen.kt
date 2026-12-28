@@ -21,6 +21,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import com.yeonsik.fitnessapp.BuildConfig
+import com.yeonsik.fitness.shared.core.somaaccount.TeronAccountSettings
+import com.yeonsik.fitnessapp.feature.somaaccount.SomaAccountActivity
+import com.yeonsik.fitnessapp.feature.somaaccount.TeronSomaAccount
 import com.yeonsik.fitnessapp.cardio.*
 import com.yeonsik.fitnessapp.config.*
 import com.yeonsik.fitnessapp.core.account.*
@@ -70,6 +73,12 @@ internal fun SettingsScreen(state: SettingsUiState, actions: SettingsScreenActio
     }
     val accountControlsEnabled = !state.isAccountOperationInProgress && !state.isManualSyncing
     AppHeader("설정", "계정과 기록 관리")
+    if (TeronSomaAccount.connected || TeronSomaAccount.environment != null) {
+        TeronAccountSettings(if (TeronSomaAccount.connected) TeronSomaAccount.production else null) {
+            context.startActivity(android.content.Intent(context, SomaAccountActivity::class.java)
+                .putExtra("theme", state.themeMode))
+        }
+    }
     SettingsStatusCard(
         state.sharedConfig, state,
         onSync = actions::runManualSync,
@@ -108,15 +117,6 @@ internal fun SettingsScreen(state: SettingsUiState, actions: SettingsScreenActio
         Text("전송 상태 · " + state.dataTransferDetail, style = MaterialTheme.typography.bodyMedium)
     }
     SettingsSectionTitle("계정 및 앱 정보")
-    val soma = com.yeonsik.fitnessapp.feature.somaaccount.TeronSomaAccount
-    if (soma.connected || soma.environment != null) {
-        // Separate from the Personal OS / Supabase login below; never changes local record ownership.
-        AppOutlinedButton(onClick = {
-            context.startActivity(android.content.Intent(context,
-                com.yeonsik.fitnessapp.feature.somaaccount.SomaAccountActivity::class.java)
-                .putExtra("theme", state.themeMode))
-        }, modifier = Modifier.fillMaxWidth().testTag("settings-soma-account")) { Text(if (soma.connected) "SOMA 계정" else "SOMA 계정 (개발 환경)") }
-    }
     SettingsAppInformation("FitnessApp", BuildConfig.VERSION_NAME, includeMeals = true)
     AppOutlinedButton(
         onClick = { advancedConnectionsVisible = !advancedConnectionsVisible },

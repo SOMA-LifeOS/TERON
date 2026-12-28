@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
+import com.yeonsik.fitness.shared.core.somaaccount.IosTeronAccount
+import com.yeonsik.fitness.shared.core.somaaccount.TeronAccountSettings
 import com.yeonsik.fitness.shared.core.ui.fitnessColorScheme
 import com.yeonsik.fitness.shared.core.ui.fitnessShapes
 import com.yeonsik.fitness.shared.core.ui.fitnessTypography
@@ -58,7 +60,7 @@ internal fun IosFitnessTheme(content: @Composable () -> Unit) {
 
 fun makeDisplaySettingsViewController(
     account: () -> Unit, version: String, onFileAction: (SettingsFileAction) -> Unit,
-    openInformation: () -> Unit, openSoma: (() -> Unit)?
+    openInformation: () -> Unit, openSoma: (() -> Unit)?, somaAccount: IosTeronAccount?
 ): UIViewController = ComposeUIViewController {
     IosFitnessTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -67,6 +69,7 @@ fun makeDisplaySettingsViewController(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("계정과 기록 관리", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (openSoma != null) TeronAccountSettings(somaAccount?.account, openSoma)
                 Surface(shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("계정", style = MaterialTheme.typography.titleMedium)
@@ -83,9 +86,6 @@ fun makeDisplaySettingsViewController(
                     onAction = onFileAction
                 )
                 Text("계정 및 앱 정보", style = MaterialTheme.typography.titleMedium)
-                if (openSoma != null) {
-                    OutlinedButton(openSoma, Modifier.fillMaxWidth()) { Text("SOMA 계정") }
-                }
                 SettingsAppInformation("TERON", version, includeMeals = false)
             }
         }
