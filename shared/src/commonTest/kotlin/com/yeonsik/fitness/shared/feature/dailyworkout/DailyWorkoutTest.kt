@@ -201,6 +201,24 @@ class DailyWorkoutTest {
     }
 
     @Test
+    fun repeatedFleekFilesKeepNativeHistoryAndRejectChangedSetsAtTheSameTime() = runTest {
+        val saved = parseFleekDailyWorkouts(fleekCsv).single().workout.copy(nativeSessionId = "stored-id")
+        val reader = DailyWorkoutSnapshotReader(mapOf(day.date.toString() to listOf(saved)))
+        val storage = MemoryStorage()
+        val repo = DailyWorkoutRepository(storage, reader)
+        val first = repo.importFleek(day, fleekCsv)
+        assertEquals(1, first.sessions.size)
+        assertEquals(saved.key, assertNotNull(repo.loadForRecord("stored-id", day.zone)).sourceKey)
+        assertEquals(first, repo.importFleek(day, fleekCsv))
+        val original = storage.read("fleek-v1")
+        assertFailsWith<IllegalArgumentException> {
+            repo.importFleek(day, fleekCsv.replace(",8,60", ",9,60"))
+        }
+        assertEquals(original, storage.read("fleek-v1"))
+        assertEquals(first, DailyWorkoutRepository(storage, reader).load(day))
+    }
+
+    @Test
     fun fleekDateOnlyAndMeasuredMidnightRemainDistinguishable() {
         val unknown = parseFleekDailyWorkouts(fleekCsv).single().workout
         val midnight = parseFleekDailyWorkouts(fleekCsv.replace("2026-11-11", "2026-11-11T00:00:00+09:00")).single().workout

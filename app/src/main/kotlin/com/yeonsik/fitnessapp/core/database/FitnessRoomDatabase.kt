@@ -848,6 +848,12 @@ interface SupplementRoomDao {
     ): Int
 }
 
+data class WorkoutImportReceipt(
+    val id: String,
+    @ColumnInfo(name = "source_app") val sourceApp: String,
+    val metadata: String
+)
+
 @Dao
 interface WorkoutRoomDao {
     @Query("SELECT * FROM workout_setup_notes WHERE user_id=:userId AND exercise_key=:exerciseKey LIMIT 1")
@@ -991,10 +997,9 @@ interface WorkoutRoomDao {
     )
     fun transferRecords(userId: String): List<WorkoutRecordsRoomEntity>
 
-    @Query(
-        "SELECT * FROM workout_records WHERE user_id=:userId AND source_app=:sourceApp"
-    )
-    fun recordsBySource(userId: String, sourceApp: String): List<WorkoutRecordsRoomEntity>
+    // Tombstones retain import identity. Re-opening an old file must not restore a deletion.
+    @Query("SELECT id, source_app, metadata FROM workout_records WHERE user_id=:userId")
+    fun importReceipts(userId: String): List<WorkoutImportReceipt>
 
     @Query(
         "SELECT ws.id, ws.volume_kg, ws.weight_kg, ws.actual_reps, " +

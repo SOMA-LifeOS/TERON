@@ -37,7 +37,8 @@ internal class DailyWorkoutSnapshotReader(
 
     override fun findRecord(recordId: String): LocalWorkoutReference? =
         workoutsByDay.asSequence().flatMap { (date, entries) ->
-            entries.asSequence().filter { it.origin == WorkoutOrigin.FITNESS && it.id == recordId }
+            entries.asSequence().filter { it.nativeSessionId == recordId ||
+                (it.origin == WorkoutOrigin.FITNESS && it.id == recordId) }
                 .map { LocalWorkoutReference(date, it.origin, it.id) }
         }.singleOrNull()
 }
@@ -91,9 +92,17 @@ class DailyWorkoutRepository(
     suspend fun importFleek(day: WorkoutDay, csv: String): DailyWorkoutReport = access {
         val incoming = parseFleekDailyWorkouts(csv)
         val old = readFleek()
-        val next = (old + incoming).associateBy { it.workout.key }.values.toList()
+        val indexed = old.associateBy { it.workout.key }.toMutableMap()
+        for (entry in incoming) {
+            val previous = indexed[entry.workout.key]
+            require(previous == null || previous == entry) {
+                "같은 시각의 FLEEK 기록과 내용이 달라요. 원본을 확인해 주세요. 기존 기록은 그대로 두었습니다."
+            }
+            indexed[entry.workout.key] = entry
+        }
+        val next = indexed.values.toList()
         val result = report(day, readDay(day), next)
-        storage.write(FLEEK_FILE, json.encodeToString(next))
+        if (next != old) storage.write(FLEEK_FILE, json.encodeToString(next))
         result
     }
 

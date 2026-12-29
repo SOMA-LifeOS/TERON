@@ -14,6 +14,7 @@ import com.yeonsik.fitnessapp.core.database.FitnessRoomDatabase
 import com.yeonsik.fitnessapp.exercise.ExerciseFamilyCatalog
 import com.yeonsik.fitnessapp.feature.workout.data.WorkoutInterchangeRepository
 import com.yeonsik.fitnessapp.feature.workout.data.WorkoutRepositoryImplementation
+import com.yeonsik.fitnessapp.integration.transfer.FleekCsvImporter
 import com.yeonsik.fitnessapp.integration.transfer.WorkoutTransferCodec
 import com.yeonsik.fitnessapp.integration.transfer.WorkoutTransferService
 import org.json.JSONObject
@@ -26,6 +27,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** Exercises the production JSON -> Room -> workout read/write path in a disposable DB. */
 @RunWith(AndroidJUnit4::class)
@@ -47,6 +51,57 @@ class WorkoutTransferRoomImportTest {
     @After
     fun tearDown() {
         room.close()
+    }
+
+    @Test
+    fun fleekAndTransferUseTheSameReceiptAcrossOwnersRetriesAndSoftDeletion() {
+        val csv = "date,exercise,reps\n2026-10-03T12:00:00+09:00,레그 레이즈,8"
+        val plan = FleekCsvImporter.parse(csv.reader(), emptyList())
+        val repository = WorkoutInterchangeRepository(room, context)
+        val owner = scope.ownerId
+        assertEquals(1, repository.importFleek(owner, plan).importedSessions)
+        assertEquals(1, repository.importFleek(owner, plan).skippedDuplicateSessions)
+        val echo = historicalJson().replace("liftlog", "fleek")
+            .replace("history-fixture", "2026-10-03T03:00:00.000Z")
+        assertEquals(1, transfer.importJson(echo).skippedDuplicateSessions)
+        val returned = WorkoutTransferCodec.decode(transfer.exportJson()).sessions.single()
+        assertEquals("fleek", returned.sourceApp)
+        assertEquals("2026-10-03T03:00:00Z", returned.sourceRecordId)
+        val other = WorkoutTransferService(repository, "another-owner")
+        assertEquals(1, other.importJson(echo).importedSessions)
+        assertEquals(1, repository.importFleek("another-owner", plan).skippedDuplicateSessions)
+        room.openHelper.writableDatabase.execSQL(
+            "UPDATE workout_records SET deleted_at='2026-10-03T05:00:00Z' WHERE user_id=?", arrayOf(owner))
+        assertEquals(1, repository.importFleek(owner, plan).skippedDuplicateSessions)
+        assertEquals(1, transfer.importJson(echo).skippedDuplicateSessions)
+        assertTrue(room.workoutRoomDao().transferRecords(owner).isEmpty())
+        assertEquals(1, room.workoutRoomDao().importReceipts(owner).size)
+    }
+
+    @Test
+    fun concurrentAndInFileRetriesWriteOneSessionWithOneSetOfChildren() {
+        val document = JSONObject(historicalJson())
+        val sessions = document.getJSONArray("workouts")
+        sessions.put(sessions.getJSONObject(0))
+        val text = document.toString()
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val attempts = List(2) {
+                pool.submit<Int> {
+                    check(start.await(10, TimeUnit.SECONDS))
+                    transfer.importJson(text).importedSessions
+                }
+            }
+            start.countDown()
+            assertEquals(1, attempts.sumOf { it.get(40, TimeUnit.SECONDS) })
+        } finally {
+            pool.shutdownNow()
+        }
+        val record = room.workoutRoomDao().transferRecords(scope.ownerId).single()
+        val exercises = room.workoutRoomDao().visibleExercises(record.id, scope.ownerId)
+        assertEquals(2, exercises.size)
+        assertEquals(3, exercises.sumOf { room.workoutRoomDao().visibleSets(it.id, scope.ownerId).size })
     }
 
     @Test

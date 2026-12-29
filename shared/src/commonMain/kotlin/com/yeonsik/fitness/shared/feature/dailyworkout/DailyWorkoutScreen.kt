@@ -117,7 +117,7 @@ fun DailyWorkoutScreen(
             runOperation("FLEEK 파일을 가져오지 못했습니다.") {
                 device.pickFleekCsv()?.let {
                     report = display.importFleek(day, it)
-                    message = "FLEEK 기록을 가져왔습니다."
+                    message = "FLEEK 기록을 반영했습니다. 이미 가져온 운동은 한 번만 표시합니다."
                 }
             }
         },

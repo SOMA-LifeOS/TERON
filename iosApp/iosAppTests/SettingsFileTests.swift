@@ -122,6 +122,22 @@ final class SettingsFileTests: XCTestCase {
         XCTAssertEqual(local.history.count, 1)
     }
 
+    func testAndroidTransferAndFleekCsvShareAnInstantWithoutDuplicatingSets() throws {
+        let csv = "date,exercise,reps\n2026-12-22T09:00:00+09:00,벤치,8"
+        let batch = try SettingsTransfer.fleek(Data(csv.utf8))
+        let echo: AndroidRow = [
+            "sourceRecordId": "2026-12-22T09:00:00.000+09:00", "date": "2026-12-22",
+            "startedAt": "2026-12-22T00:00:00Z", "title": "테스트", "exercises": [AndroidRow]()
+        ]
+        let returned = try AndroidWorkoutImport.workout(echo, sourceApp: "FLEEK", version: 2)
+        var local = WorkoutData()
+        XCTAssertEqual(try batch.merge(into: &local, cardioCanStart: true).workouts, 1)
+        let file = WorkoutImportBatch(workouts: [returned])
+        XCTAssertEqual(try file.merge(into: &local, cardioCanStart: true).duplicates, 1)
+        XCTAssertEqual(local.history.count, 1)
+        XCTAssertEqual(local.history.first?.exercises.first?.sets.first?.reps, 8)
+    }
+
     func testBackupPreservesNativeIDsAndRejectsDuplicateDataBeforeRestore() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
