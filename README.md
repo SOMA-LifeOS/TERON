@@ -4,7 +4,7 @@
 
 Local-first Android fitness logger for workouts, cardio, meals, supplements, and progress review. Detailed workout sessions and meal data are owned by FitnessApp. Personal OS reads a separate completed-workout summary projection; the older Fitness Record Contract v1 sync path remains for compatibility.
 
-The source baseline is [main@0b47010c](https://github.com/Yeon-sik/Yeonsik-Fitness-App/tree/0b47010c3afbca14792dff162ddc46bf1819563b), reviewed on 2026-11-19. Android uses Compose and Room v61. The `:shared` Kotlin Multiplatform module provides common models, business rules, and repository contracts. The iOS host on `main` verifies SwiftUI integration with the shared framework.
+Android uses Compose and Room. The Kotlin Multiplatform module shares the account, record-list, display preference, and workout import contracts with the iOS host.
 
 ## What the app owns
 
@@ -27,7 +27,7 @@ Detailed scope and boundaries are in [docs/Project_Intro.md](docs/Project_Intro.
 
 ## Android and iOS development
 
-The [shared development standard](docs/architecture/ANDROID_IOS_DEVELOPMENT.md) defines one implementation of shared Compose screens, state, and actions. The platform hosts connect OS events and storage. The first planned test uses the common Body contract with Android Room and durable iOS storage. Shared screens and cross-device record migration are still planned.
+The [shared development standard](docs/architecture/ANDROID_IOS_DEVELOPMENT.md) defines shared Compose screens, state, and actions. The platform hosts connect OS events and storage.
 
 Use the [main SwiftUI host instructions](iosApp/README.md) for the KMP integration proof and the [sideload instructions](https://github.com/Yeon-sik/Yeonsik-Fitness-App/blob/c2b997b4916c0c22b2d943305173b1b5361537d2/iosApp/README.md) for the iPhone workout prototype.
 
@@ -41,37 +41,24 @@ Use the [main SwiftUI host instructions](iosApp/README.md) for the KMP integrati
 
 Use a configured Android device or emulator for installation. Preserve the existing database and verify the signing certificate before an update; use `adb install -r` only with a compatible certificate. Do not use uninstall or `pm clear` as a routine workaround for an incompatible update.
 
-For a configured, ignored session environment, the optional debug task can install the APK and provision a short-lived session outside the APK:
+## SOMA accounts and records
 
-```powershell
-.\gradlew.bat installDebugWithEnvSession --no-daemon
-```
+Android and packaged iPhone builds open the TERON sign-in screen at launch. `설정 → SOMA 로그인` also opens it. Guests may continue with local records. Login proofs and installation UUIDs stay in the running process. Settings no longer exposes database addresses, keys or legacy accounts.
 
-Missing session values do not prevent the APK from being built; use the in-app Settings login flow instead.
+- Both hosts can read dates and summaries under `SOMA 계정 관리 → SOMA 기록 보기`. The authenticated `soma-teron/v1/records/list` request sends a kind and optional UUID cursor, `summary=true` and `limit=10`. The client rejects unexpected owners and cursors and leaves the local database unchanged.
+- Android can upload explicitly selected workouts, meals and weights. The first confirmation binds the current source to that SOMA account. Subsequent account or source mismatches block uploads. GPS tracks and free notes stay on the device. A server conflict stops the upload for review.
+- File transfers retain original workout IDs across exports. CSV imports normalize FLEEK session instants. Health Connect checks both the source ID and matching times inside the same Room transaction. Conflicting measurements require review and leave existing values intact.
+- Legacy stores are retained for compatibility. Their user IDs and credentials are independent of SOMA. Review [migration boundaries](supabase/README.md) before changing a legacy schema.
 
-## Three external connection boundaries
+## PRIC product lookup
 
-FitnessApp keeps these boundaries separate:
-
-1. **Shared Supabase** — shared Personal OS project. The legacy sync allowlist covers `devices`, workout records, `meal_records`, and `weight_records`; `sync_fitness_data_v1` is attempted first, with a bounded REST fallback. A separate v2 RPC publishes only completed-workout summary fields for Personal OS. Detailed sets, meal nutrition, GPS route points, and other local-only extensions are not part of that v2 summary. Remote RPC/RLS and cross-device behavior require project-level verification.
-2. **Nutrition Supabase** — independent Nutrition project for public/private nutrition catalog data, recipes, and related ownership. It must not receive migrations intended for the shared project.
-3. **PriceTrace** — external read/configuration boundary for exact product identity and nutrition linking. PriceTrace migrations are not owned by this repository.
-
-Auth sessions, encrypted token stores, and Auth UUID checks are separate across connection boundaries. An equal email address does not make two project accounts identical.
-
-See [supabase/README.md](supabase/README.md) before applying any migration.
+Android `식단 → 제품 검색 · 등록` reads public products and seller offers. The read-only gateway at `/functions/v1/soma-pric/v1/catalog/` accepts `products`, `offers`, `brands`, `menus`, `restaurants` and `restaurant` requests without login credentials. A PX offer preserves its seller ID and displayed source in `source_reference.pric_offer`. Only verified catalog variants can create product links. Users confirm the package and nutrient values from the product label.
 
 ## Configuration
 
-Keep values in ignored `local.properties`, environment variables, or the documented ignored Supabase environment file. Never commit keys, passwords, tokens, or real user identifiers.
+The public SOMA project reference is included by default. To select another environment set `TERON_SOMA_PROJECT_REF` at build time. For isolated Android debug fixtures use `-PteronLocalDevelopment=true`. The unsigned iPhone build in `scripts/ios/package-device-ipa.sh` validates the configured public reference in the packaged Info.plist. Keep optional build values in ignored local properties or environment variables.
 
 ```properties
-SUPABASE_URL=https://your-shared-project-ref.supabase.co
-SUPABASE_ANON_KEY=your-shared-publishable-or-anon-key
-NUTRITION_SUPABASE_URL=https://your-nutrition-project-ref.supabase.co
-NUTRITION_SUPABASE_ANON_KEY=your-nutrition-publishable-or-anon-key
-PRICETRACE_SUPABASE_URL=https://your-pricetrace-project-ref.supabase.co
-PRICETRACE_SUPABASE_ANON_KEY=your-pricetrace-publishable-or-anon-key
 MAPS_API_KEY=your-google-maps-android-key
 FITNESS_SURFACE=personal
 ```
@@ -104,7 +91,7 @@ An update keeps app data only when the installed APK and the new APK have compat
 
 ## Data protection and recovery
 
-Access and refresh tokens use AES/GCM with Android Keystore and separate aliases/preferences for shared, Nutrition, and PriceTrace sessions. The explicit `fitness-os.local-backup` JSON format is versioned, size-limited, transactionally restored, and reconciles catalog and route duplicates. The backup file is user data: store it securely and do not commit it.
+Legacy sessions use separate Android Keystore entries. The explicit `fitness-os.local-backup` JSON format is versioned, size-limited, transactionally restored, and reconciles catalog and route duplicates. Keep backup files private and out of version control.
 
 ## Project documentation
 
