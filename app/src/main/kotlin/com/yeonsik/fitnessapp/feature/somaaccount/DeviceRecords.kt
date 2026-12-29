@@ -2,6 +2,7 @@ package com.yeonsik.fitnessapp.feature.somaaccount
 
 import android.content.Context
 import android.database.Cursor
+import com.yeonsik.fitnessapp.config.SupabaseConfig
 import com.yeonsik.fitnessapp.config.SupabaseConfigStore
 import com.yeonsik.fitnessapp.core.database.FitnessRoomDatabaseProvider
 import kotlinx.coroutines.Dispatchers
@@ -54,10 +55,15 @@ private class Root(val kind: String, val id: String, val day: String, var update
 internal data class DeviceSnapshot(val source: String, val records: List<JsonObject>)
 
 internal fun resolveSource(current: String, account: String?, verified: String?): String {
-    if (current.isNotBlank()) return current
-    if (account.isNullOrBlank()) throw MissingSource()
-    val link = verified?.trim()?.split('|')
-    if (link?.size != 2 || link[0] != account || link[1].isBlank()) throw MissingSource()
+    // The app uses this exact owner for guest records. Never enumerate Room to find a likely user.
+    if (verified == null) {
+        if (current.isBlank()) return SupabaseConfig.DEFAULT_USER_ID
+        if (account.isNullOrBlank() || '|' in current) throw MissingSource()
+        return current
+    }
+    val link = verified.trim().split('|')
+    if (account.isNullOrBlank() || link.size != 2 || link[0] != account || link[1].isBlank()) throw MissingSource()
+    if (current.isNotBlank() && current != link[1]) throw MissingSource()
     return link[1]
 }
 
@@ -67,21 +73,32 @@ internal class DeviceRecords(context: Context, private val accountId: () -> Stri
     private val app = context.applicationContext
     // A legacy sign-out clears its user ID. Only a previously confirmed pair can
     // recover that source. Never pick the first user in Room or restore tokens.
-    private val binding = java.io.File(app.noBackupFilesDir, "teron-record-source-v1")
-    private fun owner() = resolveSource(SupabaseConfigStore(app).load().userId, accountId(),
-        if (binding.isFile) binding.readText() else null)
+    private val binding = android.util.AtomicFile(java.io.File(app.noBackupFilesDir, "teron-record-source-v1"))
+    private fun owner() = synchronized(bindingLock) {
+        val verified = try {
+            binding.openRead().bufferedReader().use { it.readText() }
+        } catch (e: java.io.FileNotFoundException) {
+            if (binding.baseFile.exists()) throw e
+            null
+        }
+        resolveSource(SupabaseConfigStore(app).load().userId, accountId(), verified)
+    }
+
+    private companion object { val bindingLock = Any() }
 
     suspend fun rememberSource(snapshot: DeviceSnapshot, expected: String) = withContext(Dispatchers.IO) {
-        check(accountId() == expected && owner() == snapshot.source)
-        if (!binding.exists()) {
-            val file = android.util.AtomicFile(binding)
-            val stream = file.startWrite()
-            try {
-                stream.write("$expected|${snapshot.source}".toByteArray())
-                file.finishWrite(stream)
-            } catch (e: Exception) {
-                file.failWrite(stream)
-                throw e
+        synchronized(bindingLock) {
+            check(accountId() == expected && owner() == snapshot.source)
+            if (!binding.baseFile.exists()) {
+                val stream = binding.startWrite()
+                try {
+                    stream.write("$expected|${snapshot.source}".toByteArray())
+                    binding.finishWrite(stream)
+                } catch (e: Exception) {
+                    binding.failWrite(stream)
+                    throw e
+                }
+                check(binding.baseFile.isFile && owner() == snapshot.source)
             }
         }
     }

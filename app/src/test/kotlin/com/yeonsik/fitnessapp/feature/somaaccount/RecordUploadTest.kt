@@ -7,11 +7,22 @@ import org.junit.Test
 class RecordUploadTest {
     @Test fun onlyRecoverPreviouslyVerifiedPair() {
         assertEquals("legacy", resolveSource("", "account", "account|legacy"))
-        assertEquals("current", resolveSource("current", "account", "account|legacy"))
+        assertEquals("legacy", resolveSource("legacy", "account", "account|legacy"))
+        assertThrows(MissingSource::class.java) { resolveSource("current", "account", "account|legacy") }
+        assertThrows(MissingSource::class.java) { resolveSource("legacy", "other", "account|legacy") }
+        assertThrows(MissingSource::class.java) { resolveSource("legacy", "account", "") }
         for (account in listOf(null, "other", "")) {
             assertTrue(runCatching { resolveSource("", account, "account|legacy") }.exceptionOrNull() is MissingSource)
         }
-        assertTrue(runCatching { resolveSource("", "account", null) }.exceptionOrNull() is MissingSource)
+    }
+
+    @Test fun unboundGuestRecordsUseOnlyTheLocalOwner() {
+        assertEquals("local-user", resolveSource("", "account", null))
+        assertEquals("local-user", resolveSource("", null, null))
+        assertEquals("legacy", resolveSource("legacy", "account", null))
+        assertThrows(MissingSource::class.java) { resolveSource("legacy", null, null) }
+        assertThrows(MissingSource::class.java) { resolveSource("", "other", "account|local-user") }
+        assertThrows(MissingSource::class.java) { resolveSource("", null, "account|local-user") }
     }
 
     @Test fun respectsByteAndCountLimitsWithoutDroppingRecords() {

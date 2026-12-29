@@ -62,9 +62,9 @@ internal fun RecordUpload(account: TeronAccount, source: DeviceRecords) {
         } catch (e: CancellationException) { throw e }
         catch (_: MissingSource) {
             status = if (profile == null) "연결한 SOMA 계정으로 로그인한 뒤 기록을 확인하세요."
-                else "이 계정에 연결된 기기 기록이 없습니다. 설정에서 기존 동기화 계정으로 로그인한 뒤 다시 열어 주세요."
+                else "현재 기기 기록이 다른 계정에 연결되어 있습니다. 처음 기록을 올린 SOMA 계정으로 로그인하세요."
         }
-        catch (_: Exception) { status = "기록을 준비할 수 없습니다. 기존 기기 계정과 기록을 확인하세요." }
+        catch (_: Exception) { status = "기기 기록을 읽을 수 없습니다. 잠시 후 다시 시도하세요." }
     }
     val counts = remember(snapshot) { snapshot?.records?.groupingBy { it.kind() }?.eachCount().orEmpty() }
     val total = selected.sumOf { counts[it] ?: 0 }
@@ -88,7 +88,8 @@ internal fun RecordUpload(account: TeronAccount, source: DeviceRecords) {
                 }
                 Text("운동 종목·세트와 식사 항목·영양 정보가 포함됩니다. GPS 좌표와 자유 메모는 제외합니다.")
                 Spacer(Modifier.height(8.dp))
-                Text("기기 원본은 유지됩니다. 한 번 올린 사본은 기기에서 삭제해도 서버에 남습니다. 자동 동기화는 하지 않습니다.")
+                Text("기기 원본은 유지됩니다. 기기에서 삭제해도 SOMA에 올린 사본은 남습니다.")
+                if (profile != null) Text("처음 올릴 때 이 계정에 기기 기록을 연결합니다. 이후에도 직접 선택해야 올라갑니다.")
                 if (profile != null && !done) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(consent, { consent = it }, enabled = editable && total > 0)
                     Text("선택한 건강 기록을 이 계정에 저장하는 데 동의합니다.")
