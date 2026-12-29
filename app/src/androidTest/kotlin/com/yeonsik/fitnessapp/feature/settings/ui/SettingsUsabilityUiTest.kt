@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -138,10 +139,53 @@ class SettingsUsabilityUiTest {
         compose.onNodeWithText("닫기").performClick()
         compose.onNodeWithText("아침 한 끼").assertDoesNotExist()
         compose.onNodeWithText("이 기기에서 로그아웃").performScrollTo().performClick()
+        val status = compose.onNodeWithTag("soma-feedback-success")
+            .assertTextEquals("이 기기에서 로그아웃했습니다.").assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "완료"))
+        check(status.getUnclippedBoundsInRoot().bottom <= compose.onNodeWithTag("soma-name").getUnclippedBoundsInRoot().top)
+        compose.onNodeWithTag("soma-password").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        compose.onNodeWithTag("soma-submit").performScrollTo().performClick()
+        status.assertDoesNotExist()
+        compose.onNodeWithTag("soma-name").assert(SemanticsMatcher.expectValue(
+            SemanticsProperties.Error, "이메일 주소 또는 4~32자 아이디를 확인하세요."
+        ))
         compose.onNodeWithText("아이디 없이 사용").performScrollTo().performClick()
         compose.onNodeWithText("SOMA 로그인").assertIsDisplayed()
         compose.onNodeWithText("sample-user", substring = true).assertDoesNotExist()
         compose.onNodeWithText("보관함").assertDoesNotExist()
+    }
+
+    @Test fun loginGuidanceAndRequestErrorsAreAnnouncedAboveInputs() {
+        val account = TeronAccount(object : SomaHttpTransport {
+            override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?) =
+                when {
+                    path.endsWith("accounts/options") -> SomaHttpResponse(200, """{"email":false,"invite":false}""")
+                    path.endsWith("/sessions") -> SomaHttpResponse(401, """{"error":"credentials"}""")
+                    else -> error("Unexpected request")
+                }
+        }, "fixture")
+        compose.setContent {
+            FitnessComposeTheme(true) {
+                TeronLoginScreen(account, close = {}) { }
+            }
+        }
+        compose.onNodeWithText("계정 만들기").performScrollTo().performClick()
+        val info = compose.onNodeWithTag("soma-feedback-info").assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "안내"))
+        val name = compose.onNodeWithTag("soma-name")
+        val password = compose.onNodeWithTag("soma-password")
+        name.performScrollTo().performTextInput("sample-id")
+        info.assertDoesNotExist()
+        password.performScrollTo().performTextInput("synthetic-only")
+        compose.onNodeWithTag("soma-submit").performScrollTo().performClick()
+        val failure = compose.onNodeWithTag("soma-feedback-error").assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "오류"))
+        check(failure.getUnclippedBoundsInRoot().bottom <= name.getUnclippedBoundsInRoot().top)
+        name.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+        password.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
     }
 
     @Test fun allSixDataActionsRemainReachableAfterGrouping() {

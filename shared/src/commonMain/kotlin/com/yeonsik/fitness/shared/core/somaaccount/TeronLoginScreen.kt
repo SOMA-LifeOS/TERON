@@ -74,6 +74,8 @@ private fun LoginContent(account: TeronAccount, close: () -> Unit, records: (@Co
                 HorizontalDivider()
                 key(form.page) {
                     val scroll = rememberScrollState()
+                    val status = remember(revision) { form.status }
+                    LaunchedEffect(status) { if (status != null) scroll.scrollTo(0) }
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
                         .padding(start = inset, end = inset, top = if (short) 12.dp else 24.dp,
                             bottom = if (short) 20.dp else 32.dp), verticalArrangement = Arrangement.Center) {
@@ -128,7 +130,8 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
     }
     Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
     Spacer(Modifier.height(8.dp))
-    Text(info, color = colors.onSurfaceVariant)
+    val status = form.status
+    if (status == null) Text(info, color = colors.onSurfaceVariant) else LoginStatus(status)
     Spacer(Modifier.height(if (short) 0.dp else 10.dp))
     if (page == Page.HELP) {
         Text("메일이 오지 않으면 주소와 스팸함을 확인한 뒤 1분 후에 새 코드를 요청하세요.")
@@ -186,7 +189,6 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
             last = login, help = if (login) null else "12자 이상, UTF-8 기준 72바이트 이내")
         if (!login) LoginField(form, revision, Input.CONFIRM, "비밀번호 확인", "비밀번호를 한 번 더 입력하세요", submit, last = true)
     }
-    if (form.invalid == null) form.message?.let { ErrorText(it) }
     val action = when (page) {
         Page.LOGIN -> "로그인" to "로그인 중…"
         Page.INVITE -> "초대로 가입하기" to "가입 중…"
@@ -236,8 +238,27 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
 }
 
 @Composable
-private fun ErrorText(message: String) {
-    Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+private fun LoginStatus(status: LoginFeedback) {
+    val colors = MaterialTheme.colorScheme
+    val color = when (status.tone) {
+        LoginTone.SUCCESS -> colors.primary
+        LoginTone.INFO -> colors.onSurfaceVariant
+        LoginTone.ERROR -> colors.error
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (status.tone == LoginTone.SUCCESS) {
+            Canvas(Modifier.size(18.dp)) {
+                val pivot = Offset(size.width * .38f, size.height * .76f)
+                drawLine(color, Offset(size.width * .12f, size.height * .5f), pivot, 2.dp.toPx(), StrokeCap.Round)
+                drawLine(color, pivot, Offset(size.width * .9f, size.height * .22f), 2.dp.toPx(), StrokeCap.Round)
+            }
+        }
+        Text(status.text, color = color, style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.testTag("soma-feedback-${status.tone.name.lowercase()}").semantics {
+                stateDescription = status.tone.spokenLabel
+                liveRegion = if (status.tone == LoginTone.ERROR) LiveRegionMode.Assertive else LiveRegionMode.Polite
+            })
+    }
 }
 
 @Composable
@@ -246,8 +267,8 @@ private fun LoginField(form: TeronLoginState, revision: Int, key: Input, label: 
     val password = key == Input.PASSWORD || key == Input.CONFIRM
     val focus = remember { FocusRequester() }
     var reveal by remember { mutableStateOf(false) }
-    val error = remember(revision) { form.invalid == key }
-    LaunchedEffect(error) { if (error) focus.requestFocus() }
+    val issue = remember(revision) { form.feedback?.takeIf { it.field == key } }
+    LaunchedEffect(issue) { if (issue != null) focus.requestFocus() }
     Spacer(Modifier.height(18.dp))
     Text(label, style = MaterialTheme.typography.labelLarge)
     Spacer(Modifier.height(8.dp))
@@ -255,9 +276,12 @@ private fun LoginField(form: TeronLoginState, revision: Int, key: Input, label: 
         value = form.input(key), onValueChange = { value ->
             if (key != Input.CODE || value.length <= 6 && value.all { it in '0'..'9' }) form.edit(key, value)
         }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(focus)
-            .testTag("soma-${key.name.lowercase()}").semantics { contentDescription = label },
+            .testTag("soma-${key.name.lowercase()}").semantics {
+                contentDescription = label
+                if (issue != null) error(issue.text)
+            },
         placeholder = { Text(hint, maxLines = 1) }, singleLine = true, readOnly = form.busy,
-        isError = error, shape = RoundedCornerShape(FitnessComposeTokens.INPUT_RADIUS_DP.dp),
+        isError = issue != null, shape = RoundedCornerShape(FitnessComposeTokens.INPUT_RADIUS_DP.dp),
         visualTransformation = if ((password && !reveal) || key == Input.INVITE) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = if (last) ImeAction.Done else ImeAction.Next,
             keyboardType = when {
@@ -274,5 +298,7 @@ private fun LoginField(form: TeronLoginState, revision: Int, key: Input, label: 
             }) { Text(if (reveal) "숨기기" else "표시") } }
         } else null
     )
-    if (error) ErrorText(form.message.orEmpty()) else if (help != null) Text(help, style = MaterialTheme.typography.bodySmall)
+    if (issue != null) {
+        Text(issue.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    } else if (help != null) Text(help, style = MaterialTheme.typography.bodySmall)
 }

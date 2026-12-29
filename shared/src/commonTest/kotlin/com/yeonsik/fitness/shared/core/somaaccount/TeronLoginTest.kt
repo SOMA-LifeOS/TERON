@@ -61,11 +61,14 @@ class TeronLoginTest {
             }
         }, installation)
         account.login("first-user", password)
-        val ending = launch { TeronLoginState(account).logout(true) }
+        val form = TeronLoginState(account)
+        val ending = launch { form.logout(true) }
         testScheduler.runCurrent()
         account.login("next-user", password)
         waiting.complete(SomaHttpResponse(401, """{"error":"expired"}"""))
         ending.join()
+        assertEquals(Page.ACCOUNT, form.page)
+        assertNull(form.feedback)
         assertEquals("next-user · 이메일 미인증", account.currentSummary?.detail(Clock.System.now()))
     }
 
@@ -116,7 +119,10 @@ class TeronLoginTest {
         val form = TeronLoginState(account)
         form.submit { fail() }
         assertEquals(Input.NAME, form.invalid)
+        assertEquals(LoginTone.ERROR, form.feedback?.tone)
+        assertNull(form.status)
         form.edit(Input.NAME, " Sample-ID ")
+        assertNull(form.feedback)
         form.edit(Input.PASSWORD, password)
         var entered = false
         form.submit { entered = true }
@@ -127,7 +133,84 @@ class TeronLoginTest {
         form.logout(false)
         assertNull(account.profile)
         assertEquals(Page.LOGIN, form.page)
+        assertEquals(LoginFeedback(LoginTone.SUCCESS, "이 기기에서 로그아웃했습니다."), form.status)
+        assertNull(form.invalid)
+        form.edit(Input.NAME, "sample-id")
+        assertNull(form.feedback)
         assertEquals(listOf("sessions", "me", "sessions/end"), paths)
+    }
+
+    @Test
+    fun logoutDistinguishesAcknowledgedAndLocalOnlyResults() = runTest {
+        for (all in listOf(false, true)) for (acknowledged in listOf(false, true)) {
+            val account = TeronAccount(object : SomaHttpTransport {
+                override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?): SomaHttpResponse {
+                    if (path.endsWith("/sessions")) return SomaHttpResponse(200, response)
+                    assertTrue(path.endsWith(if (all) "sessions/revoke-all" else "sessions/end"))
+                    return if (acknowledged) SomaHttpResponse(200, """{"account":"$user"}""")
+                    else SomaHttpResponse(503, """{"error":"unavailable"}""")
+                }
+            }, installation)
+            account.login("sample-id", password)
+            val form = TeronLoginState(account)
+            form.logout(all)
+            val status = assertNotNull(form.status)
+            assertEquals(if (acknowledged) LoginTone.SUCCESS else LoginTone.INFO, status.tone)
+            assertEquals(!acknowledged, "확인하지 못했습니다" in status.text)
+            assertEquals(acknowledged && all, "모든 기기에서 로그아웃했습니다." == status.text)
+            assertNull(form.invalid)
+            assertNull(account.profile)
+            assertEquals(Page.LOGIN, form.page)
+        }
+    }
+
+    @Test
+    fun requestErrorsAndAvailabilityNoticesDoNotMarkAnInputInvalid() = runTest {
+        val account = TeronAccount(object : SomaHttpTransport {
+            override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?) =
+                if (path.endsWith("/options")) SomaHttpResponse(200, """{"email":false,"invite":false}""")
+                else SomaHttpResponse(401, """{"error":"credentials"}""")
+        }, installation)
+        val form = TeronLoginState(account)
+        form.submit { fail() }
+        assertEquals(Input.NAME, form.invalid)
+        form.signup()
+        assertNull(form.invalid)
+        assertEquals(LoginTone.INFO, form.status?.tone)
+        form.edit(Input.NAME, "sample-id")
+        form.edit(Input.PASSWORD, password)
+        form.submit { fail() }
+        assertNull(form.invalid)
+        assertEquals(LoginTone.ERROR, form.status?.tone)
+        form.show(Page.HELP)
+        assertNull(form.feedback)
+    }
+
+    @Test
+    fun emailLinkedIsSuccessWhileSessionExpiryIsGuidance() = runTest {
+        val account = TeronAccount(object : SomaHttpTransport {
+            override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?) =
+                when (path.substringAfter("/soma-teron/v1/")) {
+                    "sessions" -> SomaHttpResponse(200, response)
+                    "me/email/request" -> SomaHttpResponse(200, """{"challenge":"$token","expiresIn":600}""")
+                    "me/email/confirm" -> SomaHttpResponse(200,
+                        """{"account":"$user","emailVerified":true,"email":"sample@example.org"}""")
+                    "me" -> SomaHttpResponse(401, """{"error":"expired"}""")
+                    else -> fail("unexpected route")
+                }
+        }, installation)
+        account.login("sample-id", password)
+        val form = TeronLoginState(account)
+        form.edit(Input.EMAIL, "sample@example.org")
+        form.submit { fail() }
+        assertEquals(Page.LINK, form.page)
+        form.edit(Input.CODE, "123456")
+        form.submit { fail() }
+        assertEquals(Page.ACCOUNT, form.page)
+        assertEquals(LoginFeedback(LoginTone.SUCCESS, "이메일 인증을 완료했습니다."), form.status)
+        form.refresh()
+        assertEquals(LoginTone.INFO, form.status?.tone)
+        assertTrue(account.expired)
     }
 
     @Test
