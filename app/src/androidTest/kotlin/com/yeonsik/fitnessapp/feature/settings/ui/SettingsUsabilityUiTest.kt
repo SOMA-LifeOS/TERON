@@ -65,6 +65,7 @@ class SettingsUsabilityUiTest {
 
     @Test fun sharedAccountEntryOpensManagementAndReflectsLogout() {
         val owner = "51c83506-cddc-4d0e-b513-89c3025e58fa"
+        val libraryCalls = mutableListOf<String>()
         val account = TeronAccount(object : SomaHttpTransport {
             override suspend fun send(method: String, path: String, bearer: String?, jsonBody: String?): SomaHttpResponse {
                 val body = when (path.substringAfter("/v1/soma-teron/v1/")) {
@@ -75,6 +76,20 @@ class SettingsUsabilityUiTest {
                         if (kind == "meal") """{"account":"$owner","records":[]}"""
                         else """{"account":"$owner","records":[{"id":"$owner","kind":"$kind","day":"2026-12-23",
                             "updated":"2026-12-24T12:00:00Z","snapshot":{"record":{"exercise_name":"걷기","duration_seconds":600,"weight_kg":70.5}}}]}"""
+                    }
+                    "library/list" -> {
+                        val kind = org.json.JSONObject(checkNotNull(jsonBody)).getString("kind")
+                        libraryCalls += kind
+                        when {
+                            kind == "routine" -> """{"account":"$owner","records":[]}"""
+                            kind == "template" && libraryCalls.count { it == kind } == 1 ->
+                                return SomaHttpResponse(503, """{"error":"unavailable"}""")
+                            else -> {
+                                val title = if (kind == "food") "서리태" else "아침 한 끼"
+                                """{"account":"$owner","records":[{"id":"$owner","kind":"$kind","title":"$title",
+                                  "detail":null,"updated":"2026-12-20T12:00:00Z"}]}"""
+                            }
+                        }
                     }
                     else -> error("Unexpected request")
                 }
@@ -106,10 +121,27 @@ class SettingsUsabilityUiTest {
         compose.onNodeWithText("체중").performClick()
         compose.onNodeWithText("70.5 kg").assertIsDisplayed()
         compose.onNodeWithText("닫기").performClick()
+        assertEquals(0, libraryCalls.size)
+        compose.onNodeWithText("보관함").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("식품").assertIsSelected().performClick()
+        compose.onNodeWithText("서리태").assertIsDisplayed()
+        compose.onNodeWithText(owner, substring = true).assertDoesNotExist()
+        compose.onNodeWithText("다음").assertDoesNotExist()
+        compose.onNodeWithText("루틴").performClick()
+        compose.onNodeWithText("루틴").assertIsSelected()
+        compose.onNodeWithText("보관함에 저장된 루틴 항목이 없습니다.").assertIsDisplayed()
+        compose.onNodeWithText("서리태").assertDoesNotExist()
+        compose.onNodeWithText("식사 구성").performClick()
+        compose.onNodeWithText("다시 시도").performScrollTo().performClick()
+        compose.onNodeWithText("아침 한 끼").assertIsDisplayed()
+        assertEquals(listOf("food", "routine", "template", "template"), libraryCalls)
+        compose.onNodeWithText("닫기").performClick()
+        compose.onNodeWithText("아침 한 끼").assertDoesNotExist()
         compose.onNodeWithText("이 기기에서 로그아웃").performScrollTo().performClick()
         compose.onNodeWithText("아이디 없이 사용").performScrollTo().performClick()
         compose.onNodeWithText("SOMA 로그인").assertIsDisplayed()
         compose.onNodeWithText("sample-user", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("보관함").assertDoesNotExist()
     }
 
     @Test fun allSixDataActionsRemainReachableAfterGrouping() {

@@ -30,8 +30,14 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
     internal val settings = session.map { it?.summary }
     internal val currentSummary get() = session.value?.summary
 
-    private suspend fun post(route: String, signed: Boolean = false, body: JsonObjectBuilder.() -> Unit = {}): JsonObject {
+    private suspend fun post(
+        route: String,
+        signed: Boolean = false,
+        expected: Profile? = null,
+        body: JsonObjectBuilder.() -> Unit = {}
+    ): JsonObject {
         val initial = session.value
+        if (expected != null && initial?.profile !== expected) throw Failure("expired")
         if (signed && initial?.summary?.expiredAt(Clock.System.now()) != false) throw Failure("expired")
         val payload = buildJsonObject {
             put("installation", installation)
@@ -128,13 +134,20 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
             throw Failure("unavailable")
     }
 
-    internal suspend fun listRecords(expected: Profile, kind: RecordKind, after: String? = null): List<RecordLine> {
-        if (profile !== expected || expired) throw Failure("expired")
+    internal suspend fun listRecords(expected: Profile, kind: RecordKind, after: String? = null): List<RecordLine> =
+        listPage(expected, "records/list", kind.wire, after, kind::line)
+
+    internal suspend fun listLibrary(expected: Profile, kind: LibraryKind, after: String? = null): List<LibraryLine> =
+        listPage(expected, "library/list", kind.wire, after, kind::line)
+
+    private suspend fun <T> listPage(
+        expected: Profile, route: String, kind: String, after: String?, project: (String, JsonObject) -> T
+    ): List<T> {
         require(after == null || uuid.matches(after))
-        val result = post("records/list", true) {
-            put("kind", kind.wire)
+        val result = post(route, signed = true, expected = expected) {
+            put("kind", kind)
             put("limit", RECORD_PAGE_SIZE)
-            put("summary", true)
+            if (route == "records/list") put("summary", true)
             if (after != null) put("after", after)
         }
         if (profile !== expected || expired) throw Failure("expired")
@@ -146,7 +159,7 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
             val id = row.getValue("id").jsonPrimitive.content
             require(uuid.matches(id) && id > cursor)
             cursor = id
-            kind.line(id, row)
+            project(id, row)
         }
     }
 
