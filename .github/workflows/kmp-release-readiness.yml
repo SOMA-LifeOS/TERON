@@ -189,7 +189,7 @@ jobs:
 
       - name: Build app and test APKs before the emulator boots
         run: >-
-          ./gradlew --no-daemon --max-workers=2 --console=plain
+          ./gradlew --no-daemon --max-workers=2 --console=plain -PteronLocalDevelopment=true
           :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Verify instrumentation result gate

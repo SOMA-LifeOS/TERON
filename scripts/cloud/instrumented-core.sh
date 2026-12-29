@@ -78,7 +78,7 @@ for class in "${classes[@]}"; do
   # Never let a class that produced no results inherit the previous class's reports.
   rm -rf "${results:?}/connected" app/build/reports/androidTests/connected
   status=0
-  bash ./gradlew --max-workers=2 --console=plain :app:connectedDebugAndroidTest \
+  bash ./gradlew --max-workers=2 --console=plain -PteronLocalDevelopment=true :app:connectedDebugAndroidTest \
     "-Pandroid.testInstrumentationRunnerArguments.class=$class" || status=$?
   rm -rf "${core_results:?}/$class" "${core_reports:?}/$class"
   mkdir -p "$core_results/$class"
