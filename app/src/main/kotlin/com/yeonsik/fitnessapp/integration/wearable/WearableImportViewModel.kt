@@ -61,12 +61,17 @@ class WearableImportViewModel(application: Application) : AndroidViewModel(appli
         val row = mutable.value.selected ?: return
         val target = mutable.value.target
         task("저장하지 못했습니다. 계정·운동 날짜를 확인하세요. 다른 운동에 연결된 기록은 다시 연결할 수 없습니다.") {
-            repository.save(owner, row, target, ZoneId.systemDefault(), ::ownerCurrent)
+            val result = repository.save(owner, row, target, ZoneId.systemDefault(), ::ownerCurrent)
             val saved = repository.list(owner)
             check(ownerCurrent())
             mutable.value = mutable.value.copy(saved = saved, selected = null,
-                message = if (target == null) "외부 운동과 심박을 저장했습니다. 같은 기록을 다시 가져와도 중복되지 않습니다."
-                else "현재 Fitness 운동에 측정 기록을 연결했습니다. 세트 입력은 계속할 수 있습니다.")
+                message = when (result) {
+                    WearableImportAction.ALREADY_SAVED -> "이미 저장된 기록입니다."
+                    WearableImportAction.CONFLICT -> "기존 측정값이나 연결한 운동이 달라 저장을 보류했습니다."
+                    WearableImportAction.ADD_SAMPLES -> if (target == null) "새 심박만 추가했습니다."
+                        else "새 심박을 추가하고 현재 운동에 연결했습니다."
+                    else -> if (target == null) "외부 운동과 심박을 저장했습니다." else "지금 운동에 측정 기록을 연결했습니다."
+                })
         }
     }
     private fun refreshSaved() = task("저장된 기록을 읽지 못했습니다.") {

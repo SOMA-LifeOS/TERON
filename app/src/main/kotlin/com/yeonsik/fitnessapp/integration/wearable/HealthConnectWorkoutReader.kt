@@ -19,7 +19,9 @@ class HealthConnectWorkoutReader(private val context: Context) {
         check(available())
         check(client.permissionController.getGrantedPermissions().containsAll(permissions))
         val sessions = all(ExerciseSessionRecord::class, date.atStartOfDay(zone).toInstant(),
-            date.plusDays(1).atStartOfDay(zone).toInstant())
+            date.plusDays(1).atStartOfDay(zone).toInstant()).distinctBy {
+                it.metadata.dataOrigin.packageName to it.metadata.id
+            }
         return sessions.sortedByDescending { it.startTime }.map { session ->
             val origin = session.metadata.dataOrigin.packageName
             val records = all(HeartRateRecord::class, session.startTime, session.endTime, origin)
