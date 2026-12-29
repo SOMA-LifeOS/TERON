@@ -1672,6 +1672,7 @@ private fun AppDestination(
         override fun removeDiningMenu(menuId: String) = viewModels.getMeal().removeDiningMenu(menuId)
         override fun undoRemoveItem() = viewModels.getMeal().undoRemoveItem()
         override fun openNutritionEditor() = viewModels.getMeal().nutritionEditor.open()
+        override fun openProductCatalog() = viewModels.getMeal().nutritionEditor.newFood()
         override fun updateTime(value: String) = viewModels.getMeal().updateTime(value)
         override fun saveFood() = viewModels.getMeal().saveFood(AccountScope(ownerId)) { }
         override fun openManualFood() = viewModels.getMeal().openManualFood()
@@ -2244,6 +2245,7 @@ private fun AppDestination(
                 mealActions,
                 nutritionEditorState = nutritionEditorState,
                 nutritionEditorActions = viewModels.getMeal().nutritionEditor,
+                canPublish = viewModels.getMeal().canPublishMenus(),
                 onUseComposition = viewModels.getMeal()::useComposition
             )
             FitnessScreen.SUPPLEMENTS -> SupplementScreen(

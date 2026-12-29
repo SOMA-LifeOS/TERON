@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.yeonsik.fitnessapp.feature.nutrition.model.IngredientCatalogFile
 import com.yeonsik.fitnessapp.feature.nutrition.model.NutritionRegistrationKind
+import com.yeonsik.fitnessapp.feature.nutrition.model.PricOffer
 import com.yeonsik.fitnessapp.feature.nutrition.model.NutritionConsistencyPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -148,11 +149,15 @@ private fun NutritionLibraryContent(state: NutritionEditorState, actions: Nutrit
     }
     state.packagedFoods.forEach { food ->
         NutritionFormSection(food.displayName(), Modifier.fillMaxWidth(), food.packagedVariantLabel()) {
+            remember(food.sourceReference) { PricOffer.fromSource(food.sourceReference) }?.let { offer ->
+                Text(listOfNotNull(PricOffer.SOURCE_LABEL, offer.packageLabel).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             food.priceTraceBrand?.let { PriceTraceBrandSnapshot(it) }
             if (food.id in state.brandEditableFoodIds) {
                 TextButton({ actions.editFoodBrand(food.id) }, enabled = !state.saving && !state.loading,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
-                    Text(if (food.priceTraceBrand == null) "PriceTrace 브랜드 연결" else "PriceTrace 브랜드 변경 · 해제")
+                    Text(if (food.priceTraceBrand == null) "브랜드 선택" else "브랜드 변경 · 해제")
                 }
             }
         }
@@ -206,13 +211,13 @@ private fun FoodRegistrationContent(state: NutritionEditorState, actions: Nutrit
             NutritionProductPicker(state.productPicker, actions, enabled = !state.saving)
         }
         OutlinedTextField(state.field(FoodEntryField.NAME), { actions.updateField(FoodEntryField.NAME, it) }, Modifier.fillMaxWidth().testTag("nutrition-product-name"),
-            label = { Text("식품 이름") }, singleLine = true, enabled = !state.saving && state.productPicker.selected == null,
+            label = { Text("식품 이름") }, singleLine = true, enabled = !state.saving && !state.productPicker.selectedName,
             isError = state.submitted && state.field(FoodEntryField.NAME).isBlank(), shape = FitnessShape.input)
         AppTextField(state.field(FoodEntryField.BRAND), { actions.updateField(FoodEntryField.BRAND, it) }, Modifier.fillMaxWidth(), label = { Text("브랜드 (선택)") },
-            enabled = !state.saving && state.productPicker.selected == null)
+            enabled = !state.saving && !state.productPicker.selectedBrand)
     }
     if (state.registrationKind == NutritionRegistrationKind.PRODUCT) {
-        NutritionFormSection("PriceTrace 브랜드 연결", Modifier.fillMaxWidth(), "선택 사항 · 라벨에 적힌 브랜드 이름은 그대로 보존됩니다.") {
+        NutritionFormSection("브랜드 선택", Modifier.fillMaxWidth(), "라벨에 적힌 이름은 그대로 유지됩니다.") {
             state.priceTraceBrand?.let { PriceTraceBrandSnapshot(it) }
             AppOutlinedButton(actions::openBrandSearch, Modifier.fillMaxWidth(), enabled = !state.saving) {
                 Text(if (state.priceTraceBrand == null) "브랜드 검색" else "연결 브랜드 변경")

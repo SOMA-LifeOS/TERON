@@ -92,6 +92,7 @@ interface NutritionEditorActions {
     fun updateProductQuery(value: String) {}
     fun searchProducts() {}
     fun selectProduct(product: ProductReadV1) {}
+    fun selectOffer(offer: PricOffer) {}
     fun clearProductSelection() {}
     fun updateRecipeServings(value: String) {}
     fun updateCookedWeight(value: String) {}
@@ -153,6 +154,9 @@ class NutritionEditorController(
             productPicker = NutritionProductPickerState(
                 query = savedState[KEY_PRODUCT_QUERY] ?: "",
                 selected = NutritionProductDraftCodec.decode(savedState[KEY_PRODUCT_SELECTION]),
+                offer = savedState.get<String>(KEY_PRODUCT_OFFER)?.let {
+                    runCatching { PricOffer.from(JSONObject(it)) }.getOrNull()
+                },
                 manualFields = listOf(FoodEntryField.NAME, FoodEntryField.BRAND, FoodEntryField.BASIS)
                     .associateWith { savedState.get<String>("$PREFIX.product.manual.${it.name}").orEmpty() },
                 manualUnit = savedState[KEY_PRODUCT_MANUAL_UNIT] ?: "",
@@ -243,10 +247,11 @@ class NutritionEditorController(
     }
 
     override fun newFood() {
+        synchronizeOwner()
         if (state.saving) return
         brandSearch.dismiss()
         ++version
-        update { it.copy(mode = NutritionEditorMode.FOOD, registrationKind = NutritionRegistrationKind.PRODUCT,
+        update { it.copy(open = true, mode = NutritionEditorMode.FOOD, registrationKind = NutritionRegistrationKind.PRODUCT,
             loading = false, submitted = false, error = null, notice = null, editingBrandFood = null, returnToMeal = false,
             productPicker = it.productPicker.copy(loading = false)) }
     }
@@ -288,7 +293,8 @@ class NutritionEditorController(
     override fun updateMemo(value: String) = update { it.copy(memo = value) }
     override fun updateFavorite(value: Boolean) = update { it.copy(favorite = value) }
     override fun updateField(field: FoodEntryField, value: String) {
-        if (state.productPicker.selected != null && field in listOf(FoodEntryField.NAME, FoodEntryField.BRAND)) return
+        if (field == FoodEntryField.NAME && state.productPicker.selectedName ||
+            field == FoodEntryField.BRAND && state.productPicker.selectedBrand) return
         cancelProductNutritionRead()
         val changedBrand = field == FoodEntryField.BRAND && state.field(field).trim() != value.trim()
         if (changedBrand) brandSearch.dismiss()
@@ -352,12 +358,12 @@ class NutritionEditorController(
         val scope = brandCatalog?.brandCatalogScope()
         brandSearch.dismiss()
         task({
-            if (selection != null) check(brandCatalog?.brandCatalogScope() == scope) { "PriceTrace 연결 설정이 변경되었습니다. 다시 선택하세요." }
+            if (selection != null) check(brandCatalog?.brandCatalogScope() == scope) { "계정 정보가 변경되었습니다. 브랜드를 다시 선택하세요." }
             catalog.setPriceTraceBrand(food.id, owner, selection)
         }, saving = true) { current, saved ->
             current.copy(editingBrandFood = null, brandSearch = null,
                 packagedFoods = current.packagedFoods.map { if (it.id == saved.id) saved else it },
-                notice = if (selection == null) "PriceTrace 브랜드 연결을 해제했습니다." else "PriceTrace 브랜드를 연결했습니다.")
+                notice = if (selection == null) "브랜드 선택을 해제했습니다." else "브랜드를 저장했습니다.")
         }
     }
 
@@ -374,24 +380,44 @@ class NutritionEditorController(
     override fun updateProductQuery(value: String) {
         if (state.saving) return
         ++version
-        update { it.copy(productPicker = it.productPicker.copy(query = value, results = emptyList(),
+        update { it.copy(productPicker = it.productPicker.copy(query = value, results = emptyList(), offers = emptyList(),
             loading = false, searched = false, error = null)) }
     }
 
     override fun searchProducts() {
         if (state.saving || state.mode != NutritionEditorMode.FOOD || state.registrationKind != NutritionRegistrationKind.PRODUCT) return
+        if (state.productPicker.loading || state.productPicker.selectedName) return
         val query = state.productPicker.query.trim()
         if (query.isBlank()) {
             update { it.copy(productPicker = it.productPicker.copy(error = "검색할 제품 이름을 입력하세요.")) }
             return
         }
-        productTask({ requireNotNull(productLookup) { "PriceTrace 제품 검색을 사용할 수 없습니다." }.search(query) }) { current, found ->
-            current.copy(productPicker = current.productPicker.copy(results = found, searched = true))
+        productTask({ requireNotNull(productLookup).lookup(query) }) { current, found ->
+            current.copy(productPicker = current.productPicker.copy(results = found.products, offers = found.offers,
+                error = found.warning, searched = true))
+        }
+    }
+
+    override fun selectOffer(offer: PricOffer) {
+        val draft = state
+        val picker = draft.productPicker
+        if (draft.saving || draft.registrationKind != NutritionRegistrationKind.PRODUCT ||
+            picker.loading || picker.selectedName || offer !in picker.offers) return
+        brandSearch.dismiss()
+        ++version
+        // A printed description cannot verify a nutrition basis, package count or standard product ID.
+        update { current ->
+            current.copy(fields = current.fields + (FoodEntryField.NAME to offer.name) +
+                (FoodEntryField.BRAND to offer.brand.orEmpty()), priceTraceBrand = null, error = null,
+                productPicker = picker.copy(offer = offer, results = emptyList(), offers = emptyList(),
+                    error = null, manualFields = current.fields.filterKeys { it in identityFields },
+                    manualUnit = current.basisUnit, manualPackageAmount = current.packageAmount))
         }
     }
 
     override fun selectProduct(product: ProductReadV1) {
-        if (state.saving || state.registrationKind != NutritionRegistrationKind.PRODUCT || product !in state.productPicker.results) return
+        if (state.saving || state.registrationKind != NutritionRegistrationKind.PRODUCT ||
+            state.productPicker.loading || state.productPicker.selectedName || product !in state.productPicker.results) return
         brandSearch.dismiss()
         ++version
         val previous = state
@@ -405,10 +431,10 @@ class NutritionEditorController(
             basisUnit = if (exact) supportedUnit ?: it.basisUnit else it.basisUnit,
             packageAmount = if (exact && product.contentAmount?.let { amount -> amount.isFinite() && amount > 0 } == true && supportedUnit != null)
                 NutritionCalculator.trim(product.contentAmount) else it.packageAmount,
-            productPicker = picker.copy(selected = product, results = emptyList(), loading = false, error = null,
-                manualFields = if (picker.selected == null) previous.fields.filterKeys { key -> key in listOf(FoodEntryField.NAME, FoodEntryField.BRAND, FoodEntryField.BASIS) } else picker.manualFields,
-                manualUnit = if (picker.selected == null) previous.basisUnit else picker.manualUnit,
-                manualPackageAmount = if (picker.selected == null) previous.packageAmount else picker.manualPackageAmount,
+            productPicker = picker.copy(selected = product, results = emptyList(), offers = emptyList(), loading = false, error = null,
+                manualFields = previous.fields.filterKeys { key -> key in identityFields },
+                manualUnit = previous.basisUnit,
+                manualPackageAmount = previous.packageAmount,
                 notice = if (exact) "선택한 제품에 연결합니다. 영양정보는 확인하거나 직접 입력하세요."
                     else "표준상품 선택됨 · 기준량과 일치하는 규격이 있을 때만 정확한 제품에 연결합니다."), error = null) }
         if (!exact || !product.hasValidPriceTraceCatalogMetadata() || productLookup == null) return
@@ -427,9 +453,9 @@ class NutritionEditorController(
         if (state.saving) return
         ++version
         val picker = state.productPicker
-        update { it.copy(fields = if (picker.selected == null) it.fields else it.fields + picker.manualFields,
-            basisUnit = if (picker.selected == null) it.basisUnit else picker.manualUnit.ifBlank { NutritionUnit.GRAM },
-            packageAmount = if (picker.selected == null) it.packageAmount else picker.manualPackageAmount,
+        update { it.copy(fields = if (!picker.selectedName) it.fields else it.fields - identityFields + picker.manualFields,
+            basisUnit = if (!picker.selectedName) it.basisUnit else picker.manualUnit.ifBlank { NutritionUnit.GRAM },
+            packageAmount = if (!picker.selectedName) it.packageAmount else picker.manualPackageAmount,
             productPicker = NutritionProductPickerState(query = picker.query), error = null) }
     }
 
@@ -453,7 +479,9 @@ class NutritionEditorController(
                     state.ownerId != owner || catalog.currentOwnerId() != owner) return@post
                 update { current -> result.fold(
                     { apply(current, it).let { next -> next.copy(productPicker = next.productPicker.copy(loading = false)) } },
-                    { current.copy(productPicker = current.productPicker.copy(loading = false, error = it.message ?: "PriceTrace 조회에 실패했습니다. 다시 검색하세요.")) }) }
+                    { current.copy(productPicker = current.productPicker.copy(loading = false,
+                        error = if (current.productPicker.selectedName) "영양정보를 불러오지 못했습니다. 라벨을 확인해 직접 입력하세요."
+                            else "상품을 불러오지 못했습니다. 다시 검색하거나 직접 입력하세요.")) }) }
             }
         }
     }
@@ -538,7 +566,7 @@ class NutritionEditorController(
         val input = NutritionFoodInput(draft.field(FoodEntryField.NAME).trim(), draft.field(FoodEntryField.BRAND).trim().ifBlank { null },
             basis, draft.basisUnit, profile, draft.sourceType, draft.registrationKind,
             draft.packageAmount.trim().takeIf(String::isNotEmpty)?.let { requiredNumber(it, "제품 1개 용량") }, draft.basisUnit,
-            draft.priceTraceBrand)
+            draft.priceTraceBrand, draft.productPicker.offer)
         if (draft.registrationKind == NutritionRegistrationKind.PRODUCT) require(input.packageAmount?.let { it > 0 } == true) { "제품 1개 용량을 입력하세요." }
         task({
             val selected = draft.productPicker.selected
@@ -626,6 +654,7 @@ class NutritionEditorController(
         savedState[KEY_RETURN_TO_MEAL] = next.returnToMeal
         savedState[KEY_PRODUCT_QUERY] = next.productPicker.query
         savedState[KEY_PRODUCT_SELECTION] = next.productPicker.selected?.let(NutritionProductDraftCodec::encode)
+        savedState[KEY_PRODUCT_OFFER] = next.productPicker.offer?.snapshot()?.toString()
         savedState[KEY_PRODUCT_MANUAL_UNIT] = next.productPicker.manualUnit
         savedState[KEY_PRODUCT_MANUAL_PACKAGE] = next.productPicker.manualPackageAmount
         listOf(FoodEntryField.NAME, FoodEntryField.BRAND, FoodEntryField.BASIS).forEach { field ->
@@ -641,6 +670,7 @@ class NutritionEditorController(
     private fun clearStorage() = savedState.keys().filter { it.startsWith(PREFIX) }.forEach { savedState.remove<Any>(it) }
 
     private companion object {
+        val identityFields = setOf(FoodEntryField.NAME, FoodEntryField.BRAND, FoodEntryField.BASIS)
         const val PREFIX = "nutrition.editor"
         const val KEY_OWNER = "$PREFIX.owner"
         const val KEY_OPEN = "$PREFIX.open"
@@ -663,6 +693,7 @@ class NutritionEditorController(
         const val KEY_RETURN_TO_MEAL = "$PREFIX.return_to_meal"
         const val KEY_PRODUCT_QUERY = "$PREFIX.product.query"
         const val KEY_PRODUCT_SELECTION = "$PREFIX.product.selection"
+        const val KEY_PRODUCT_OFFER = "$PREFIX.product.offer"
         const val KEY_PRODUCT_MANUAL_UNIT = "$PREFIX.product.manual_unit"
         const val KEY_PRODUCT_MANUAL_PACKAGE = "$PREFIX.product.manual_package"
         const val KEY_FOOD_IDS = "$PREFIX.food_ids"

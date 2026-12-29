@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yeonsik.fitnessapp.data.*
 import com.yeonsik.fitnessapp.feature.nutrition.api.*
 import com.yeonsik.fitnessapp.feature.nutrition.model.NutritionFoodInput
+import com.yeonsik.fitnessapp.feature.nutrition.model.PricOffer
 import com.yeonsik.fitness.shared.core.account.AccountScope
 import org.junit.Assert.*
 import org.junit.Test
@@ -205,6 +206,49 @@ class NutritionEditorControllerTest {
             assertEquals("20", editor.uiState.value!!.field(FoodEntryField.PROTEIN))
             assertEquals("", editor.uiState.value!!.field(FoodEntryField.SODIUM))
             assertTrue(editor.uiState.value!!.productPicker.notice!!.contains("불러왔습니다"))
+        }
+    }
+
+    @Test fun offerSelectionRestoresWithoutInferringNutritionOrStandardIdentity() {
+        val catalog = Catalog(); val executor = QueueExecutor(); val handle = SavedStateHandle()
+        val offer = PricOffer("korean-military-px:welfare.mil.kr:shop:p_code:1234",
+            "판매처 라벨", null, "330 ml × 2", 2000L, "2026-12-14")
+        val lookup = object : NutritionProductLookup {
+            override fun search(query: String): List<ProductReadV1> = throw java.io.IOException("unavailable")
+            override fun offers(query: String) = listOf(offer)
+            override fun nutrition(product: ProductReadV1): ProductNutritionPreview = error("unverified offer")
+        }
+        lateinit var editor: NutritionEditorController
+        main {
+            editor = NutritionEditorController(handle, catalog, Templates(), executor, lookup)
+            editor.openProductForMeal(validFields(), "g", "100")
+            editor.updateProductQuery("라벨")
+            editor.searchProducts()
+        }
+        executor.drain()
+        main {
+            assertEquals(listOf(offer), editor.uiState.value!!.productPicker.offers)
+            assertNotNull(editor.uiState.value!!.productPicker.error)
+            editor.selectOffer(offer)
+            editor.updateField(FoodEntryField.NAME, "바뀌지 않음")
+            editor.updateField(FoodEntryField.BRAND, "직접 확인한 브랜드")
+            editor.close()
+            editor = NutritionEditorController(SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) }),
+                catalog, Templates(), executor, lookup)
+            editor.newFood()
+            val draft = editor.uiState.value!!
+            assertEquals(offer, draft.productPicker.offer)
+            assertEquals(offer.name, draft.field(FoodEntryField.NAME))
+            assertEquals("직접 확인한 브랜드", draft.field(FoodEntryField.BRAND))
+            assertEquals("400", draft.field(FoodEntryField.CALORIES))
+            assertEquals("100", draft.packageAmount)
+            assertEquals("g", draft.basisUnit)
+            editor.save()
+        }
+        executor.drain()
+        main {
+            assertNull(catalog.linkedProduct)
+            assertEquals(offer, catalog.savedInput?.offer)
         }
     }
 
