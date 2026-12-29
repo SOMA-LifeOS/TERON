@@ -156,11 +156,12 @@ private enum SomaHTTP {
         defer { session.invalidateAndCancel() }
         do {
             let (bytes, result) = try await session.bytes(for: request)
+            let limit = request.url?.path == "/functions/v1/soma-teron/v1/records/list" ? 262_144 : 65_536
             guard let http = result as? HTTPURLResponse, http.url == request.url,
-                  !(300...399).contains(http.statusCode), http.expectedContentLength <= 65_536 else { return nil }
+                  !(300...399).contains(http.statusCode), http.expectedContentLength <= Int64(limit) else { return nil }
             var data = Data()
             for try await byte in bytes {
-                guard data.count < 65_536 else { return nil }
+                guard data.count < limit else { return nil }
                 data.append(byte)
             }
             guard let body = String(data: data, encoding: .utf8) else { return nil }

@@ -128,6 +128,28 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
             throw Failure("unavailable")
     }
 
+    internal suspend fun listRecords(expected: Profile, kind: RecordKind, after: String? = null): List<RecordLine> {
+        if (profile !== expected || expired) throw Failure("expired")
+        require(after == null || uuid.matches(after))
+        val result = post("records/list", true) {
+            put("kind", kind.wire)
+            put("limit", RECORD_PAGE_SIZE)
+            put("summary", true)
+            if (after != null) put("after", after)
+        }
+        if (profile !== expected || expired) throw Failure("expired")
+        val rows = result.getValue("records").jsonArray
+        require(rows.size <= RECORD_PAGE_SIZE)
+        var cursor = after.orEmpty()
+        return rows.map { element ->
+            val row = element.jsonObject
+            val id = row.getValue("id").jsonPrimitive.content
+            require(uuid.matches(id) && id > cursor)
+            cursor = id
+            kind.line(id, row)
+        }
+    }
+
     suspend fun checkSession() {
         post("me", true)
     }

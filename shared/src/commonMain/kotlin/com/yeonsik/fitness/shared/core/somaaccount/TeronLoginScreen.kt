@@ -77,7 +77,7 @@ private fun LoginContent(account: TeronAccount, close: () -> Unit, records: (@Co
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
                         .padding(start = inset, end = inset, top = if (short) 12.dp else 24.dp,
                             bottom = if (short) 20.dp else 32.dp), verticalArrangement = Arrangement.Center) {
-                        FormBody(form, revision, close, { scope.launch { form.submit { if (records == null) close() } } }, short, records)
+                        FormBody(form, revision, close, { scope.launch { form.submit(close) } }, short, records)
                     }
                 }
             }
@@ -158,7 +158,11 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
             profile.email == null -> "이메일 미등록"
             else -> "이메일 미인증"
         })
-        if (!form.busy && !form.account.expired) records?.invoke()
+        if (!form.busy && !form.account.expired) {
+            Spacer(Modifier.height(12.dp))
+            TeronRecordList(form.account, profile)
+            records?.invoke()
+        }
     }
     if (signup || pending) LoginField(form, revision, Input.EMAIL, if (page == Page.INVITE) "이메일 (선택)" else "이메일",
         "name@example.com", submit, last = page != Page.INVITE)

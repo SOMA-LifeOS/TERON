@@ -70,6 +70,12 @@ class SettingsUsabilityUiTest {
                 val body = when (path.substringAfter("/v1/soma-teron/v1/")) {
                     "sessions" -> """{"account":"$owner","emailVerified":true,"email":"sample@example.test","token":"${"a".repeat(64)}","expires":"2099-01-01T00:00:00Z"}"""
                     "me", "sessions/end" -> """{"account":"$owner"}"""
+                    "records/list" -> {
+                        val kind = org.json.JSONObject(checkNotNull(jsonBody)).getString("kind")
+                        if (kind == "meal") """{"account":"$owner","records":[]}"""
+                        else """{"account":"$owner","records":[{"id":"$owner","kind":"$kind","day":"2026-12-23",
+                            "updated":"2026-12-24T12:00:00Z","snapshot":{"record":{"exercise_name":"걷기","duration_seconds":600,"weight_kg":70.5}}}]}"""
+                    }
                     else -> error("Unexpected request")
                 }
                 return SomaHttpResponse(200, body)
@@ -92,6 +98,14 @@ class SettingsUsabilityUiTest {
         compose.onNodeWithText("sample-user · 이메일 인증 완료").assertIsDisplayed()
         compose.onNodeWithText("SOMA 계정 관리").performClick()
         compose.onNodeWithText("계정 관리").assertIsDisplayed()
+        compose.onNodeWithText("SOMA 기록 보기").performScrollTo().performClick()
+        compose.onNodeWithText("2026-12-23").assertIsDisplayed()
+        compose.onNodeWithText("걷기 · 10분").assertIsDisplayed()
+        compose.onNodeWithText("식사").performClick()
+        compose.onNodeWithText("저장한 식사 기록이 없습니다.").assertIsDisplayed()
+        compose.onNodeWithText("체중").performClick()
+        compose.onNodeWithText("70.5 kg").assertIsDisplayed()
+        compose.onNodeWithText("닫기").performClick()
         compose.onNodeWithText("이 기기에서 로그아웃").performScrollTo().performClick()
         compose.onNodeWithText("아이디 없이 사용").performScrollTo().performClick()
         compose.onNodeWithText("SOMA 로그인").assertIsDisplayed()
