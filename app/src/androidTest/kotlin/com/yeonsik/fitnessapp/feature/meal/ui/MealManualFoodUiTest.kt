@@ -75,7 +75,7 @@ class MealManualFoodUiTest {
         val repository = MealRecordRepository(room, catalog, scope.ownerId)
         val auth = SupabaseAuthManager(SupabaseConfigStore(context))
         val integration = NutritionIntegrationService(catalog, catalog,
-            ProductReadV1Client(SupabaseConfig.empty()), RestaurantMenuReadV1Client(SupabaseConfig.empty()), auth, auth)
+            ProductReadV1Client(), RestaurantMenuReadV1Client(), auth, auth)
         compose.runOnUiThread {
             model = MealViewModel(SavedStateHandle(), repository, catalog, integration, executor = executor, manualBrandCatalog = brandCatalog,
                 diningCatalog = com.yeonsik.fitnessapp.feature.meal.api.PriceTraceDiningCatalog { throw java.io.IOException("offline") })
@@ -132,7 +132,8 @@ class MealManualFoodUiTest {
         render()
         compose.onNodeWithTag("meal-dining-query").performScrollTo().assertIsDisplayed().performTextInput("빅맥")
         compose.waitUntil(5000) { (model.uiState.value as? MealUiState.Ready)?.diningSearch?.error != null }
-        compose.onNodeWithText("offline").assertExists()
+        compose.onNodeWithText("offline").assertDoesNotExist()
+        compose.onNodeWithText("메뉴를 불러오지 못했습니다. 직접 입력하거나 다시 검색하세요.").assertExists()
         compose.onNodeWithText("추가할 메뉴").performScrollTo().assertIsDisplayed()
         field("상호명 (필수)").performScrollTo().performTextReplacement("검증 식당")
         field("먹은 메뉴 (필수)").performScrollTo().performTextReplacement("검증 메뉴")
@@ -165,8 +166,8 @@ class MealManualFoodUiTest {
         compose.onNode(hasClickAction() and hasText("CJ")).performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(canonicalBrand, (model.uiState.value as MealUiState.Ready).manualFoodDraft.priceTraceBrand) }
         field("브랜드 (선택)").assertTextContains("CJ")
-        compose.onNodeWithText("PriceTrace 연결됨 · CJ").assertExists()
-        compose.onNodeWithText("PriceTrace 브랜드 연결").assertDoesNotExist()
+        compose.onNodeWithText("선택한 브랜드 · CJ").assertExists()
+        compose.onNodeWithText("브랜드 선택").assertDoesNotExist()
         field("제품 1개 용량 · g").performScrollTo().performTextReplacement("100")
         field("칼로리 kcal").performScrollTo().performTextReplacement("100")
         field("탄수화물 (총) g").performScrollTo().performTextReplacement("10")

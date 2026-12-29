@@ -243,6 +243,7 @@ class MealViewModel @JvmOverloads constructor(
     val nutritionEditor = NutritionEditorController(savedStateHandle, nutritionCatalog, nutritionTemplates, executor,
         object : NutritionProductLookup {
             override fun search(query: String) = nutritionIntegration.searchProducts(query)
+            override fun offers(query: String) = nutritionIntegration.searchOffers(query)
             override fun nutrition(product: ProductReadV1): ProductNutritionPreview? {
                 val found = nutritionIntegration.loadPublicProductNutrition(product.catalogProductId) ?: return null
                 if (found.catalogProductId != product.catalogProductId || found.catalogProductRevision != product.revision ||
@@ -302,7 +303,7 @@ class MealViewModel @JvmOverloads constructor(
                 cancelDiningLookup()
                 update { it.copy(manualBrandSearch = null, diningSearch = MealDiningSearchState(
                     query = it.diningSearch.query,
-                    error = if (it.diningSearch.query.isNotBlank()) "연결 설정 또는 계정이 변경되었습니다. 다시 검색하세요." else null)) }
+                    error = if (it.diningSearch.query.isNotBlank()) "계정 정보가 변경되었습니다. 다시 검색하세요." else null)) }
             }
         }
     })
@@ -969,8 +970,8 @@ fun chooseDiningOut() = chooseCategory(MealCatalogCategory.DINING_OUT)
                     diningResultContext = context
                     update { current -> current.copy(diningSearch = result.fold(
                         { rows -> MealDiningSearchState(query = query, rows = rows, searched = true) },
-                        { error -> MealDiningSearchState(query = query, searched = true,
-                            error = error.message ?: "메뉴 검색을 완료하지 못했습니다. 직접 입력하거나 다시 검색하세요.") }
+                        { MealDiningSearchState(query = query, searched = true,
+                            error = "메뉴를 불러오지 못했습니다. 직접 입력하거나 다시 검색하세요.") }
                     )) }
                 }
             }
@@ -995,7 +996,7 @@ fun chooseDiningOut() = chooseCategory(MealCatalogCategory.DINING_OUT)
         if (!isCurrentDiningTarget(target)) return
         when (target.locations.size) {
             0 -> update { it.copy(diningSearch = it.diningSearch.copy(pendingTarget = null,
-                error = "PriceTrace에서 확인된 지점이 없습니다. 아래에서 직접 입력할 수 있습니다.")) }
+                error = "확인된 지점이 없습니다. 아래에서 직접 입력할 수 있습니다.")) }
             1 -> applyDiningTarget(target, target.locations.single())
             else -> update { it.copy(diningSearch = it.diningSearch.copy(pendingTarget = target, error = null)) }
         }
@@ -1075,6 +1076,8 @@ fun chooseDiningOut() = chooseCategory(MealCatalogCategory.DINING_OUT)
             }
         }
     }
+
+    fun canPublishMenus(): Boolean = nutritionIntegration.isDiningProposalConfigured(nutritionCatalog.currentOwnerId())
 
     fun openNutritionPublication() {
         val current = nutritionPublicationReady()
@@ -1210,7 +1213,7 @@ fun chooseDiningOut() = chooseCategory(MealCatalogCategory.DINING_OUT)
         if (!state.open || state.loading || state.syncing || state.publishing || state.proposing) return
         val nutritionOwner = food.ownerId
         if (api == null || nutritionOwner.isNullOrBlank() || !api.available(nutritionOwner)) {
-            mutableNutritionPublicationState.value = state.copy(error = "Nutrition·PT 계정 연결이 필요합니다. 식사와 운동은 기기에 저장할 수 있습니다.")
+            mutableNutritionPublicationState.value = state.copy(error = "메뉴 공개 권한을 확인할 수 없습니다. 기기 기록은 그대로 유지됩니다.")
             return
         }
         val requestedOwner = ownerId

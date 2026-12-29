@@ -200,7 +200,7 @@ class MealManualBrandViewModelTest {
         val meals = proxy<MealRecordRepositoryApi> { null }
         val sync = proxy<NutritionCatalogSyncStore> { error("Unexpected sync") }
         val config = SupabaseConfig.empty()
-        val integration = NutritionIntegrationService(catalog, sync, ProductReadV1Client(config), RestaurantMenuReadV1Client(config),
+        val integration = NutritionIntegrationService(catalog, sync, ProductReadV1Client(), RestaurantMenuReadV1Client(),
             SupabaseAuthManager(null), SupabaseAuthManager(null))
         val vm = MealViewModel(handle, meals, catalog, integration, searchDelayMillis = 0, manualBrandCatalog = brands)
         models.add(ViewModelStore().also { it.put("meal", vm) })

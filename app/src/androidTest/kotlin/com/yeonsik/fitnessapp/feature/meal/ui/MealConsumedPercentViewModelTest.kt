@@ -305,7 +305,7 @@ class MealConsumedPercentViewModelTest {
             } }
             val sync = proxy<NutritionCatalogSyncStore> { _, _ -> error("Consumption must remain local") }
             val config = SupabaseConfig.empty()
-            val integration = NutritionIntegrationService(catalog, sync, ProductReadV1Client(config), RestaurantMenuReadV1Client(config),
+            val integration = NutritionIntegrationService(catalog, sync, ProductReadV1Client(), RestaurantMenuReadV1Client(),
                 SupabaseAuthManager(null), SupabaseAuthManager(null), config)
             val templates = object : NutritionTemplateRepositoryApi {
                 override fun currentOwnerId() = catalog.currentOwnerId()

@@ -1,6 +1,5 @@
 package com.yeonsik.fitnessapp.integration.pricetrace;
 
-import com.yeonsik.fitnessapp.config.SupabaseConfig;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -16,13 +15,16 @@ public class RestaurantMenuDiningSearchTest {
     private static final String STANDARD = "55555555-5555-4555-8555-555555555555";
     private static final String REVISION = "sha256:" + "a".repeat(64);
     private static final String TIME = "2026-10-27T01:00:00+00:00";
-    private static final SupabaseConfig CONFIG = new SupabaseConfig("https://fixture.supabase.co", "test-public-key", "", "", "", "", "test");
+    private static RestaurantMenuReadV1Client client(PricCatalogClient.Transport transport) {
+        return new RestaurantMenuReadV1Client(new PricCatalogClient("x".repeat(20), transport));
+    }
 
-    @Test public void restaurantAndMenuQueriesUseExistingRpcWithNullIdentityFilters() throws Exception {
+    @Test public void restaurantAndMenuQueriesUsePublicRouteWithNullIdentityFilters() throws Exception {
         for (String query : new String[]{"맥도날드", "빅맥"}) {
-            RestaurantMenuReadV1Client client = new RestaurantMenuReadV1Client(CONFIG, (config, path, arguments) -> {
-                assertSame(CONFIG, config);
-                assertEquals("/rest/v1/rpc/get_restaurant_menu_read_v1", path);
+            RestaurantMenuReadV1Client client = client(request -> {
+                assertEquals("https://" + "x".repeat(20) + ".supabase.co/functions/v1/soma-pric/v1/catalog/menus", request.getUrl());
+                assertEquals(2, request.getHeaders().size());
+                JSONObject arguments = new JSONObject(request.getBody());
                 assertEquals(4, arguments.length());
                 assertTrue(arguments.has("p_restaurant_id")); assertTrue(arguments.isNull("p_restaurant_id"));
                 assertTrue(arguments.has("p_catalog_product_id")); assertTrue(arguments.isNull("p_catalog_product_id"));
@@ -55,7 +57,7 @@ public class RestaurantMenuDiningSearchTest {
     @Test public void successfulNoResultIsDistinctFromTransportFailure() throws Exception {
         JSONObject empty = payload().put("restaurants", new JSONArray());
         assertTrue(parse(empty).isEmpty());
-        RestaurantMenuReadV1Client client = new RestaurantMenuReadV1Client(CONFIG, (config, path, arguments) -> { throw new IOException("offline"); });
+        RestaurantMenuReadV1Client client = client(request -> { throw new IOException("offline"); });
         IOException error = assertThrows(IOException.class, () -> client.searchDiningTargets("빅맥"));
         assertEquals("offline", error.getMessage());
     }
@@ -100,7 +102,7 @@ public class RestaurantMenuDiningSearchTest {
 
     @Test public void malformedJsonAndBlankQueryNeverBecomeSuccessfulEmptyRows() throws Exception {
         assertThrows(IOException.class, () -> RestaurantMenuReadV1Parser.parse("{broken"));
-        RestaurantMenuReadV1Client client = new RestaurantMenuReadV1Client(CONFIG, (config, path, arguments) -> { fail("Blank query made a request"); return ""; });
+        RestaurantMenuReadV1Client client = client(request -> { fail("Blank query made a request"); return ""; });
         assertThrows(IllegalArgumentException.class, () -> client.searchDiningTargets("  "));
     }
 

@@ -98,7 +98,7 @@ class MealCatalogSearchViewModelTest {
         val meals = proxy<MealRecordRepositoryApi> { name -> check(name == "setUserId") { "Selection must not write intake records: $name" }; null }
         val sync = proxy<NutritionCatalogSyncStore> { error("Catalog search must not access remote sync") }
         val config = SupabaseConfig.empty()
-        val integration = NutritionIntegrationService(catalog, sync, ProductReadV1Client(config), RestaurantMenuReadV1Client(config),
+        val integration = NutritionIntegrationService(catalog, sync, ProductReadV1Client(), RestaurantMenuReadV1Client(),
             SupabaseAuthManager(null), SupabaseAuthManager(null), config)
         lateinit var vm: MealViewModel
         main { vm = MealViewModel(SavedStateHandle(), meals, catalog, integration, executor = queue, searchDelayMillis = 0); vm.enter(AccountScope("fitness-owner"), "2026-10-04") }

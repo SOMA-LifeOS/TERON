@@ -207,7 +207,7 @@ class MealUnifiedCatalogViewModelTest {
             } }
             val config = SupabaseConfig.empty()
             val sync = proxy<NutritionCatalogSyncStore> { _, _ -> error("Search and intake must remain local") }
-            val integration = NutritionIntegrationService(catalog, sync, ProductReadV1Client(config), RestaurantMenuReadV1Client(config),
+            val integration = NutritionIntegrationService(catalog, sync, ProductReadV1Client(), RestaurantMenuReadV1Client(),
                 SupabaseAuthManager(null), SupabaseAuthManager(null), config)
             return MealViewModel(handle, meals, catalog, integration, executor = queue, searchDelayMillis = 0)
         }

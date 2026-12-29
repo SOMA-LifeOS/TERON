@@ -47,7 +47,7 @@ internal fun ManualFoodEditor(
     val focus = LocalFocusManager.current
     if (draft.registrationKind == NutritionRegistrationKind.PRODUCT && onSearchProduct != null) {
         AppOutlinedButton({ focus.clearFocus(); onSearchProduct() }, Modifier.fillMaxWidth(), enabled = !saving) {
-            Text("PriceTrace 제품 검색")
+            Text("제품명으로 검색")
         }
     }
     val next = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) })
@@ -71,7 +71,7 @@ internal fun ManualFoodEditor(
             label = { Text("브랜드 (선택)") }, enabled = !saving, keyboardOptions = textOptions, keyboardActions = next)
         if (draft.registrationKind == NutritionRegistrationKind.PRODUCT) {
             draft.priceTraceBrand?.let {
-                Text("PriceTrace 연결됨 · ${it.canonicalName}", style = MaterialTheme.typography.bodyMedium,
+                Text("선택한 브랜드 · ${it.canonicalName}", style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.testTag("meal-manual-brand-selected"))
             }
             brandSearch?.let { search ->

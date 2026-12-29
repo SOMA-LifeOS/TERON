@@ -1,13 +1,11 @@
 package com.yeonsik.fitnessapp.integration.pricetrace
 
-import com.yeonsik.fitnessapp.config.SupabaseConfig
 import com.yeonsik.fitnessapp.feature.nutrition.model.PriceTraceBrandSelection
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
-import java.util.Base64
 
 class BrandCatalogV1ClientTest {
     private val id = "11111111-1111-4111-8111-111111111111"
@@ -17,8 +15,7 @@ class BrandCatalogV1ClientTest {
         .put("matched_name", "별칭").put("match_kind", "alias")
         .put("logo_url", JSONObject.NULL).put("official_site_url", JSONObject.NULL)
     private fun body(row: JSONObject) = JSONArray().put(row).toString()
-    private fun config(key: String = "sb_publishable_fixture") = SupabaseConfig("https://fixture.supabase.co", key,
-        "signed-in-user", "", "USER_ACCESS_TOKEN_MUST_NOT_BE_SENT", "", "fixture")
+    private val project = "x".repeat(20)
 
     @Test fun strictRowsPreserveOrderAliasAndUnknownParentLabel() {
         val first = row()
@@ -42,34 +39,36 @@ class BrandCatalogV1ClientTest {
         assertThrows(IllegalArgumentException::class.java) { PriceTraceBrandSelection.fromSnapshot(id, null, null, null) }
     }
 
-    @Test fun sendsOnlyExactAnonymousRpcArgumentsAndBoundedPage() {
-        var sent: BrandCatalogV1Client.Request? = null
-        val client = BrandCatalogV1Client { request -> sent = request; body(row()) }
-        client.search(config(), "  별칭  ", 25, 50)
-        assertEquals("https://fixture.supabase.co${BrandCatalogV1Client.RPC}", sent!!.url)
-        val args = JSONObject(sent!!.body)
+    @Test fun sendsOnlyPublicArgumentsAndBoundedPage() {
+        val requests = mutableListOf<PricCatalogClient.Request>()
+        val client = BrandCatalogV1Client(PricCatalogClient(project) { request -> requests += request; body(row()) })
+        client.search("  별칭  ", 25, 50)
+        val sent = requests.single()
+        assertEquals("https://$project.supabase.co/functions/v1/soma-pric/v1/catalog/brands", sent.url)
+        val args = JSONObject(sent.body)
         assertEquals(setOf("p_query", "p_limit", "p_offset"), args.keys().asSequence().toSet())
         assertEquals("별칭", args.getString("p_query"))
         assertEquals(25, args.getInt("p_limit")); assertEquals(50, args.getInt("p_offset"))
-        assertFalse(sent!!.headers.containsKey("Authorization"))
-        assertFalse(sent.toString().contains("USER_ACCESS_TOKEN"))
-        assertTrue(JSONObject(BrandCatalogV1Client.request(config(), " ", 20, 0).body).isNull("p_query"))
-        assertThrows(IllegalArgumentException::class.java) { client.search(config(), "", 51, 0) }
-        assertThrows(IllegalArgumentException::class.java) { client.search(config(), "", 25, -1) }
+        assertEquals(setOf("Accept", "Content-Type"), sent.headers.keys)
+        client.search(" ", 20, 0)
+        assertTrue(JSONObject(requests.last().body).isNull("p_query"))
+        assertThrows(IllegalArgumentException::class.java) { client.search("", 51, 0) }
+        assertThrows(IllegalArgumentException::class.java) { client.search("", 25, -1) }
+        assertEquals(2, requests.size)
     }
 
-    @Test fun rejectsPrivilegedKeysAndAcceptsLegacyAnonWithoutSession() {
-        fun jwt(role: String) = "eyJhbGciOiJIUzI1NiJ9." + Base64.getUrlEncoder().withoutPadding()
-            .encodeToString("{\"role\":\"$role\"}".toByteArray()) + ".fixture"
-        listOf("sb_secret_fixture", jwt("service_role"), jwt("authenticated"), "unknown-key").forEach { key ->
-            assertThrows(IllegalArgumentException::class.java) { BrandCatalogV1Client.request(config(key), "", 25, 0) }
+    @Test fun rejectsUnconfiguredProjectsAndNonHostInput() {
+        for (project in listOf("", "fixture.supabase.co", "https://fixture.invalid", "foo@host", "abc/def")) {
+            val catalog = PricCatalogClient(project) { throw AssertionError("Unexpected network request") }
+            assertFalse(catalog.isAvailable)
+            assertThrows(IllegalStateException::class.java) { catalog.post(PricCatalogClient.Route.PRODUCTS, JSONObject()) }
         }
-        BrandCatalogV1Client.request(config(jwt("anon")).withoutSessionIdentity(), "", 25, 0)
     }
 
     @Test fun transportErrorsAreRecoverableAndDoNotBecomeEmptySuccess() {
-        val client = BrandCatalogV1Client { throw IOException("offline") }
-        assertThrows(IOException::class.java) { client.search(config(), "", 25, 0) }
-        assertThrows(IOException::class.java) { BrandCatalogV1Client { "[{\"brand_id\":3}]" }.search(config(), "", 25, 0) }
+        val client = BrandCatalogV1Client(PricCatalogClient(project) { throw IOException("offline") })
+        assertThrows(IOException::class.java) { client.search("", 25, 0) }
+        val malformed = BrandCatalogV1Client(PricCatalogClient(project) { """[{"brand_id":3}]""" })
+        assertThrows(IOException::class.java) { malformed.search("", 25, 0) }
     }
 }

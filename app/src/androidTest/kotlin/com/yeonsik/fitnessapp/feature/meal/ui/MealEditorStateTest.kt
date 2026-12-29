@@ -58,7 +58,7 @@ class MealEditorStateTest {
         meals = MealRecordRepository(room, catalog, scope.ownerId)
         val auth = SupabaseAuthManager(SupabaseConfigStore(context))
         integration = NutritionIntegrationService(catalog, catalog as NutritionCatalogSyncStore,
-            ProductReadV1Client(SupabaseConfig.empty()), RestaurantMenuReadV1Client(SupabaseConfig.empty()), auth, auth)
+            ProductReadV1Client(), RestaurantMenuReadV1Client(), auth, auth)
     }
 
     @After fun tearDown() { room.close(); background.shutdownNow() }

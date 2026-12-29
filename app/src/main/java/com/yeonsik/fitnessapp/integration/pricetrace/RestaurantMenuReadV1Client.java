@@ -1,19 +1,9 @@
 package com.yeonsik.fitnessapp.integration.pricetrace;
 
-import com.yeonsik.fitnessapp.config.SupabaseConfig;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.SocketTimeoutException;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -21,29 +11,14 @@ import java.util.UUID;
 
 /** Read-only consumer for PriceTrace menu queries and legacy directory/detail contracts. */
 public final class RestaurantMenuReadV1Client {
-    private static final String MENU_READ_RPC = "/rest/v1/rpc/get_restaurant_menu_read_v1";
-    private static final String DIRECTORY_RPC = "/rest/v1/rpc/get_restaurant_directory_v1";
-    private static final String DETAIL_RPC = "/rest/v1/rpc/get_restaurant_detail_v1";
     private static final String CONTRACT_NAMESPACE = "pricetrace";
+    private final PricCatalogClient catalog;
 
-    private volatile SupabaseConfig config;
-    private final Transport transport;
+    public RestaurantMenuReadV1Client() { this(new PricCatalogClient()); }
 
-    public RestaurantMenuReadV1Client(SupabaseConfig config) { this(config, null); }
-
-    RestaurantMenuReadV1Client(SupabaseConfig config, Transport transport) {
-        this.transport = transport;
-        setConfig(config);
-    }
-
-    @FunctionalInterface
-    interface Transport { String post(SupabaseConfig config, String path, JSONObject arguments) throws Exception; }
+    public RestaurantMenuReadV1Client(PricCatalogClient catalog) { this.catalog = catalog; }
 
     public List<DiningTarget> searchDiningTargets(String query) throws Exception {
-        return searchDiningTargets(config, query);
-    }
-
-    public List<DiningTarget> searchDiningTargets(SupabaseConfig capturedConfig, String query) throws Exception {
         String trimmed = query == null ? "" : query.trim();
         if (trimmed.isEmpty()) throw new IllegalArgumentException("식당 또는 메뉴 이름을 입력하세요.");
         JSONObject arguments = new JSONObject();
@@ -51,11 +26,7 @@ public final class RestaurantMenuReadV1Client {
         arguments.put("p_catalog_product_id", JSONObject.NULL);
         arguments.put("p_query", trimmed);
         arguments.put("p_limit", 50);
-        return RestaurantMenuReadV1Parser.parse(post(capturedConfig, MENU_READ_RPC, arguments));
-    }
-
-    public void setConfig(SupabaseConfig config) {
-        this.config = config == null ? SupabaseConfig.empty() : config;
+        return RestaurantMenuReadV1Parser.parse(catalog.post(PricCatalogClient.Route.MENUS, arguments));
     }
 
     public List<RestaurantSummary> searchRestaurants(String query) throws Exception {
@@ -63,7 +34,7 @@ public final class RestaurantMenuReadV1Client {
         arguments.put("p_query", query == null || query.trim().isEmpty()
                 ? JSONObject.NULL : query.trim());
         arguments.put("p_limit", 50);
-        JSONObject payload = new JSONObject(post(DIRECTORY_RPC, arguments));
+        JSONObject payload = new JSONObject(catalog.post(PricCatalogClient.Route.RESTAURANTS, arguments));
         requireContract(payload, "restaurant-directory.v1");
         JSONArray rows = payload.optJSONArray("restaurants");
         if (rows == null) {
@@ -89,7 +60,7 @@ public final class RestaurantMenuReadV1Client {
         String requestedId = requireUuid(restaurantId);
         JSONObject arguments = new JSONObject();
         arguments.put("p_restaurant_id", requestedId);
-        JSONObject payload = new JSONObject(post(DETAIL_RPC, arguments));
+        JSONObject payload = new JSONObject(catalog.post(PricCatalogClient.Route.RESTAURANT, arguments));
         requireContract(payload, "restaurant-detail.v1");
         JSONObject restaurant = requiredObject(payload, "restaurant");
         String responseId = requiredUuid(restaurant, "id");
@@ -118,48 +89,6 @@ public final class RestaurantMenuReadV1Client {
                 parseLocations(payload.optJSONArray("locations")),
                 Collections.unmodifiableList(parsedMenus)
         );
-    }
-
-    private String post(String path, JSONObject arguments) throws Exception {
-        return post(config, path, arguments);
-    }
-
-    private String post(SupabaseConfig active, String path, JSONObject arguments) throws Exception {
-        if (active == null || !active.isConnectionConfigured()) {
-            throw new IllegalStateException("PriceTrace 식당 DB 연결을 먼저 설정하세요.");
-        }
-        if (transport != null) return transport.post(active, path, arguments);
-        HttpURLConnection connection = null;
-        try {
-            connection = (HttpURLConnection) new URL(joinUrl(active.supabaseUrl, path)).openConnection();
-            connection.setRequestMethod("POST");
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(20000);
-            connection.setRequestProperty("apikey", active.supabaseAnonKey);
-            connection.setRequestProperty("Authorization", "Bearer " + active.supabaseAnonKey);
-            connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            connection.setDoOutput(true);
-            try (OutputStream output = connection.getOutputStream()) {
-                output.write(arguments.toString().getBytes(StandardCharsets.UTF_8));
-            }
-            int statusCode = connection.getResponseCode();
-            String body = readStream(statusCode >= 200 && statusCode < 300
-                    ? connection.getInputStream() : connection.getErrorStream());
-            if (statusCode < 200 || statusCode >= 300) {
-                throw new IOException("PriceTrace 식당 조회에 실패했습니다. (HTTP " + statusCode + ")");
-            }
-            if (body.trim().isEmpty()) {
-                throw new IOException("PriceTrace 식당 조회 응답이 비어 있습니다.");
-            }
-            return body;
-        } catch (SocketTimeoutException error) {
-            throw new IOException("PriceTrace 식당 조회 시간이 초과되었습니다.", error);
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
     }
 
     private static void requireContract(JSONObject payload, String expected) throws IOException {
@@ -221,27 +150,6 @@ public final class RestaurantMenuReadV1Client {
     private static String optionalText(JSONObject object, String key) {
         String value = object.optString(key, "").trim();
         return value.isEmpty() ? null : value;
-    }
-
-    private static String readStream(InputStream stream) throws IOException {
-        if (stream == null) {
-            return "";
-        }
-        StringBuilder builder = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                builder.append(line);
-            }
-        }
-        return builder.toString();
-    }
-
-    private static String joinUrl(String baseUrl, String path) {
-        return baseUrl.endsWith("/")
-                ? baseUrl.substring(0, baseUrl.length() - 1) + path
-                : baseUrl + path;
     }
 
     public static final class DiningTarget {

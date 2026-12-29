@@ -244,8 +244,8 @@ class AppContainer(context: Context) : SettingsSessionCoordinator {
         fitnessSummaryStore,
         FitnessSummaryPublisher(PreferencesSummaryPublicationStore(context))
     )
-    private val productReadClient = ProductReadV1Client(priceTraceSupabaseConfig)
-    private val restaurantMenuReadClient = RestaurantMenuReadV1Client(priceTraceSupabaseConfig)
+    private val productReadClient = ProductReadV1Client()
+    private val restaurantMenuReadClient = RestaurantMenuReadV1Client()
 
     val bodyMetricsApplicationService = BodyMetricsApplicationService(
         bodyMetricsRepository,
@@ -345,8 +345,6 @@ class AppContainer(context: Context) : SettingsSessionCoordinator {
     fun applyPriceTraceSessionConfig(config: SupabaseConfig) {
         priceTraceSupabaseConfig = config
         nutritionIntegrationService.setPriceTraceConfig(config)
-        productReadClient.setConfig(config)
-        restaurantMenuReadClient.setConfig(config)
     }
 
     fun getWorkoutWriteExecutor(): ExecutorService = workoutWriteExecutor

@@ -28,12 +28,12 @@ internal fun nutritionPublicationError(error: Throwable, fallback: String, publi
     val message = causes.joinToString(" ") { it.message.orEmpty() }.lowercase(Locale.ROOT)
     return when {
         "401" in message || "로그인" in message || "unauthorized" in message ->
-            "서비스 계정 로그인이 필요해요. 설정에서 로그인 상태를 확인해 주세요."
+            "지금은 메뉴를 공개할 수 없습니다. 직접 입력한 메뉴는 기기에 저장할 수 있습니다."
         "403" in message || "권한" in message || "permission denied" in message ->
             "이 메뉴를 처리할 권한을 확인하지 못했어요. 로그인 계정과 메뉴 소유자를 확인해 주세요."
         "계정이 변경" in message -> "영양정보 계정이 바뀌었어요. 메뉴 목록을 다시 불러와 주세요."
         "설정" in message || "not configured" in message ->
-            "서버 연결 설정이 필요해요. 설정에서 영양정보·식당 서비스 연결을 확인해 주세요."
+            "현재 메뉴 공개를 사용할 수 없습니다. 직접 입력한 메뉴는 기기에 저장할 수 있습니다."
         "429" in message -> "요청이 많아 잠시 기다려야 해요. 잠시 후 다시 시도해 주세요."
         "404" in message -> "요청한 메뉴나 연결 기능을 찾지 못했어요. 목록을 새로고침해 주세요."
         Regex("\\b5\\d{2}\\b").containsMatchIn(message) ->

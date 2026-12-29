@@ -98,7 +98,7 @@ class MealDiningSearchViewModelTest {
     @Test fun lookupFailureAndNoResultsAreDistinctAndNeverBecomeMealValidationErrors() {
         open(); remote.reply = { throw IOException("offline") }; search("실패", expectError = true)
         main {
-            assertEquals("offline", state().diningSearch.error)
+            assertEquals("메뉴를 불러오지 못했습니다. 직접 입력하거나 다시 검색하세요.", state().diningSearch.error)
             assertNull(state().error)
             assertTrue(state().diningSearch.searched)
             vm.updateStore("수동 식당"); vm.updateMenu("수동 메뉴")
@@ -185,7 +185,7 @@ class MealDiningSearchViewModelTest {
         catalog.owner = "nutrition-owner"; remote.queries.clear()
         val config = SupabaseConfig.empty()
         val integration = NutritionIntegrationService(catalog, proxy<NutritionCatalogSyncStore>(),
-            ProductReadV1Client(config), RestaurantMenuReadV1Client(config), SupabaseAuthManager(null), SupabaseAuthManager(null))
+            ProductReadV1Client(), RestaurantMenuReadV1Client(), SupabaseAuthManager(null), SupabaseAuthManager(null))
         main {
             vm = MealViewModel(SavedStateHandle(), proxy<MealRecordRepositoryApi>(), catalog, integration,
                 searchDelayMillis = delay, manualBrandCatalog = connection, diningCatalog = remote)

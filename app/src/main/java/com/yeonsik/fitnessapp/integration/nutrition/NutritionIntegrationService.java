@@ -9,6 +9,7 @@ import com.yeonsik.fitnessapp.data.NutritionFood;
 import com.yeonsik.fitnessapp.data.NutritionProfile;
 import com.yeonsik.fitnessapp.data.ProductReadV1;
 import com.yeonsik.fitnessapp.integration.pricetrace.ProductReadV1Client;
+import com.yeonsik.fitnessapp.feature.nutrition.model.PricOffer;
 import com.yeonsik.fitnessapp.integration.pricetrace.RestaurantMenuReadV1Client;
 import com.yeonsik.fitnessapp.integration.pricetrace.DiningProposalAccount;
 import com.yeonsik.fitnessapp.feature.nutrition.api.NutritionCatalogRepositoryApi;
@@ -116,15 +117,12 @@ public final class NutritionIntegrationService implements DiningProposalAccount,
     }
 
     @Override public boolean isBrandCatalogConfigured() {
-        try {
-            com.yeonsik.fitnessapp.integration.pricetrace.BrandCatalogV1Client.request(priceTraceConfig, null, 25, 0);
-            return true;
-        } catch (IllegalArgumentException error) { return false; }
+        return brandCatalogClient.isAvailable();
     }
 
     @Override public List<com.yeonsik.fitnessapp.feature.nutrition.model.PriceTraceBrandRow> searchPriceTraceBrands(
             String query, int limit, int offset) throws Exception {
-        return brandCatalogClient.search(priceTraceConfig, query, limit, offset);
+        return brandCatalogClient.search(query, limit, offset);
     }
 
     @Override
@@ -154,11 +152,14 @@ public final class NutritionIntegrationService implements DiningProposalAccount,
         return products;
     }
 
+    public List<PricOffer> searchOffers(String query) throws Exception {
+        return productReadClient.searchOffers(query);
+    }
+
     @Override
     public List<PriceTraceDiningTarget> searchDiningTargets(String query) throws Exception {
-        SupabaseConfig captured = priceTraceConfig;
         List<PriceTraceDiningTarget> result = new ArrayList<>();
-        for (RestaurantMenuReadV1Client.DiningTarget target : restaurantReadClient.searchDiningTargets(captured, query)) {
+        for (RestaurantMenuReadV1Client.DiningTarget target : restaurantReadClient.searchDiningTargets(query)) {
             List<PriceTraceDiningLocation> locations = new ArrayList<>();
             for (RestaurantMenuReadV1Client.RestaurantLocation location : target.locations) {
                 locations.add(new PriceTraceDiningLocation(location.restaurantLocationId, location.branchName));
@@ -187,6 +188,7 @@ public final class NutritionIntegrationService implements DiningProposalAccount,
 
     public PublicProductNutrition loadPublicProductNutrition(String catalogProductId)
             throws Exception {
+        if (!nutritionConfig.isConnectionConfigured()) return null;
         NutritionPublicNutritionClient.PublicProductNutrition nutrition =
                 publicNutritionClient.fetch(nutritionConfig, catalogProductId);
         if (nutrition == null) {
@@ -370,8 +372,6 @@ public final class NutritionIntegrationService implements DiningProposalAccount,
         }
         SupabaseConfig active = priceTraceAuth.refresh(configured);
         priceTraceConfig = active;
-        productReadClient.setConfig(active);
-        restaurantReadClient.setConfig(active);
         return active;
     }
 

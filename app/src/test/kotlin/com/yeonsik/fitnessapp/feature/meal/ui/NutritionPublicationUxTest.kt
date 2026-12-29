@@ -12,13 +12,13 @@ class NutritionPublicationUxTest {
         nutritionPublicationError(error, "다시 시도해 주세요.", publishing)
 
     @Test fun loginAndPermissionErrorsHaveDifferentRecoveryGuidance() {
-        assertTrue(message(IOException("HTTP 401")).contains("로그인"))
+        assertTrue(message(IOException("HTTP 401")).contains("공개할 수 없습니다"))
         assertTrue(message(IOException("HTTP 403")).contains("권한"))
-        assertTrue(message(IllegalStateException("PT 관리자 계정 로그인이 필요합니다.")).contains("설정"))
+        assertFalse(message(IllegalStateException("PT 관리자 계정 로그인이 필요합니다.")).contains("설정"))
     }
 
     @Test fun connectionSettingsAndChangedOwnersExplainTheNextStep() {
-        assertTrue(message(IllegalStateException("PriceTrace 식당 DB 연결을 먼저 설정하세요.")).contains("서버 연결 설정"))
+        assertTrue(message(IllegalStateException("PriceTrace 식당 DB 연결을 먼저 설정하세요.")).contains("기기에 저장"))
         assertTrue(message(IllegalStateException("영양정보 계정이 변경되었습니다.")).contains("다시 불러와"))
     }
 
