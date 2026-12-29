@@ -16,20 +16,27 @@ interface NutritionProductLookup {
 internal data class ProductSearch(
     val products: List<ProductReadV1>,
     val offers: List<PricOffer>,
-    val warning: String?
+    val error: String?,
+    val notice: String?
 )
 
 // An unavailable source must not hide valid results from the other catalog.
 internal fun NutritionProductLookup.lookup(query: String): ProductSearch {
     val products = runCatching { search(query) }
     val sellers = runCatching { offers(query) }
-    val warning = when {
-        products.isFailure && sellers.isFailure -> "검색에 실패했습니다. 다시 시도하거나 직접 입력하세요."
-        products.isFailure -> "표준 제품을 불러오지 못했습니다. 다시 검색할 수 있습니다."
-        sellers.isFailure -> "판매처 상품을 불러오지 못했습니다. 다시 검색할 수 있습니다."
+    val rows = products.getOrNull().orEmpty()
+    val offers = sellers.getOrNull().orEmpty()
+    val failed = products.isFailure && sellers.isFailure
+    val notice = when {
+        failed -> null
+        products.isFailure && offers.isNotEmpty() -> "판매처 상품만 표시하고 있어요."
+        sellers.isFailure && rows.isNotEmpty() -> "표준 제품만 표시하고 있어요."
+        products.isFailure -> "일치하는 판매처 상품이 없습니다. 표준 제품은 잠시 후 다시 검색하세요."
+        sellers.isFailure -> "일치하는 표준 제품이 없습니다. 판매처 상품은 잠시 후 다시 검색하세요."
         else -> null
     }
-    return ProductSearch(products.getOrNull().orEmpty(), sellers.getOrNull().orEmpty(), warning)
+    return ProductSearch(rows, offers,
+        if (failed) "검색에 실패했습니다. 다시 시도하거나 직접 입력하세요." else null, notice)
 }
 
 data class ProductNutritionPreview(val basisAmount: Double, val basisUnit: String, val profile: NutritionProfile)

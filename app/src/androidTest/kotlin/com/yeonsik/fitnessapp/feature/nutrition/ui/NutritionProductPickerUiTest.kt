@@ -54,7 +54,7 @@ class NutritionProductPickerUiTest {
             "korean-military-px:welfare.mil.kr:shop:p_code:1234", "판매처 상품 예시", null,
             "150 ml", 1500L, "2026-12-11")
         var state by mutableStateOf(NutritionEditorState(open = true, mode = NutritionEditorMode.FOOD,
-            productPicker = NutritionProductPickerState(offers = listOf(offer), searched = true)))
+            productPicker = NutritionProductPickerState(offers = listOf(offer), searched = true, notice = "판매처 상품만 표시하고 있어요.")))
         val actions = actions { action, args ->
             if (action == "selectOffer") {
                 assertEquals(offer, args?.first())
@@ -62,11 +62,13 @@ class NutritionProductPickerUiTest {
             }
         }
         compose.setContent { FitnessComposeTheme(false) { NutritionEditorDialog(state, actions, {}) } }
+        compose.onNodeWithText("판매처 상품만 표시하고 있어요.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("PRIC · 국군복지단 PX").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("1,500원", substring = true).assertExists()
         compose.onNodeWithText(offer.sourceProductId, substring = true).assertDoesNotExist()
         compose.onNodeWithTag("nutrition-offer-0").performScrollTo().performClick()
         compose.onNodeWithTag("nutrition-offer-selected").assertExists()
+        compose.onNodeWithText("판매처 상품만 표시하고 있어요.").assertDoesNotExist()
         compose.onNodeWithTag("nutrition-product-name").assertIsNotEnabled()
         compose.onNodeWithTag("nutrition-product-query").assertDoesNotExist()
         compose.onNodeWithText("제품 라벨", substring = true).assertExists()

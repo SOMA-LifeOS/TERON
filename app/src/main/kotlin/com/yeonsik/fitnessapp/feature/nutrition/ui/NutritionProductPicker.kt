@@ -43,8 +43,13 @@ internal fun NutritionProductPicker(state: NutritionProductPickerState, actions:
         state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         val found = state.results.isNotEmpty() || state.offers.isNotEmpty()
-        if (state.searched && !found && !state.selectedName && !state.loading && state.error == null) {
-            Text("일치하는 제품이 없습니다. 다른 이름으로 검색하거나 직접 입력하세요.", style = MaterialTheme.typography.bodyMedium)
+        if (state.searched && !state.selectedName && !state.loading && state.error == null) {
+            if (state.notice != null) {
+                Text(state.notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            } else if (!found) {
+                Text("일치하는 제품이 없습니다. 다른 이름으로 검색하거나 직접 입력하세요.", style = MaterialTheme.typography.bodyMedium)
+            }
         }
         if (found) Column(Modifier.fillMaxWidth().heightIn(max = 280.dp)
             .verticalScroll(rememberScrollState()).testTag("nutrition-product-results"), verticalArrangement = Arrangement.spacedBy(8.dp)) {

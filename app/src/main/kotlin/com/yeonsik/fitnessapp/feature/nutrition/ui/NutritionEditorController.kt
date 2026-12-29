@@ -381,7 +381,7 @@ class NutritionEditorController(
         if (state.saving) return
         ++version
         update { it.copy(productPicker = it.productPicker.copy(query = value, results = emptyList(), offers = emptyList(),
-            loading = false, searched = false, error = null)) }
+            loading = false, searched = false, error = null, notice = null)) }
     }
 
     override fun searchProducts() {
@@ -394,7 +394,7 @@ class NutritionEditorController(
         }
         productTask({ requireNotNull(productLookup).lookup(query) }) { current, found ->
             current.copy(productPicker = current.productPicker.copy(results = found.products, offers = found.offers,
-                error = found.warning, searched = true))
+                error = found.error, notice = found.notice, searched = true))
         }
     }
 
@@ -410,7 +410,7 @@ class NutritionEditorController(
             current.copy(fields = current.fields + (FoodEntryField.NAME to offer.name) +
                 (FoodEntryField.BRAND to offer.brand.orEmpty()), priceTraceBrand = null, error = null,
                 productPicker = picker.copy(offer = offer, results = emptyList(), offers = emptyList(),
-                    error = null, manualFields = current.fields.filterKeys { it in identityFields },
+                    error = null, notice = null, manualFields = current.fields.filterKeys { it in identityFields },
                     manualUnit = current.basisUnit, manualPackageAmount = current.packageAmount))
         }
     }

@@ -228,8 +228,10 @@ class NutritionEditorControllerTest {
         executor.drain()
         main {
             assertEquals(listOf(offer), editor.uiState.value!!.productPicker.offers)
-            assertNotNull(editor.uiState.value!!.productPicker.error)
+            assertNull(editor.uiState.value!!.productPicker.error)
+            assertEquals("판매처 상품만 표시하고 있어요.", editor.uiState.value!!.productPicker.notice)
             editor.selectOffer(offer)
+            assertNull(editor.uiState.value!!.productPicker.notice)
             editor.updateField(FoodEntryField.NAME, "바뀌지 않음")
             editor.updateField(FoodEntryField.BRAND, "직접 확인한 브랜드")
             editor.close()
@@ -281,6 +283,26 @@ class NutritionEditorControllerTest {
 
     private fun validFields() = mapOf(FoodEntryField.NAME to "이름", FoodEntryField.BASIS to "100",
         FoodEntryField.CALORIES to "400", FoodEntryField.PROTEIN to "20", FoodEntryField.CARBS to "30", FoodEntryField.FAT to "20")
+
+    @Test fun productSearchShowsAnErrorOnlyWhenBothSourcesFail() {
+        val available = Products().product
+        val lookup = object : NutritionProductLookup {
+            override fun search(query: String): List<ProductReadV1> = when (query) {
+                "실패" -> throw java.io.IOException()
+                "없음" -> emptyList()
+                else -> listOf(available)
+            }
+            override fun offers(query: String): List<PricOffer> = throw java.io.IOException()
+        }
+        val partial = lookup.lookup("제품")
+        assertEquals(listOf(available), partial.products)
+        assertNull(partial.error)
+        assertEquals("표준 제품만 표시하고 있어요.", partial.notice)
+        assertNull(lookup.lookup("없음").error)
+        val failed = lookup.lookup("실패")
+        assertNotNull(failed.error)
+        assertNull(failed.notice)
+    }
 
     private class Products : NutritionProductLookup {
         val product = product("81111111-1111-4111-8111-111111111111", 100.0)
