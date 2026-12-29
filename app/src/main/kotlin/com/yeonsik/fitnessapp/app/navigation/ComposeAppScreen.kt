@@ -1770,21 +1770,12 @@ private fun AppDestination(
     val settingsActions = object : SettingsScreenActions {
         override fun setPreferredMassUnit(unit: MassUnit) = viewModels.getSettings().setPreferredMassUnit(unit)
         override fun setThemeMode(mode: String) = viewModels.getSettings().setThemeMode(mode)
-        override fun runManualSync() = viewModels.getSettings().runManualSync()
         override fun openFleekDataImport() = host.openFleekDataImport()
         override fun openWorkoutTransferImport() = host.openWorkoutTransferImport()
         override fun exportWorkoutTransfer() = host.exportWorkoutTransfer()
         override fun createLocalBackup() = host.createLocalBackup()
         override fun restoreLocalBackup() = host.restoreLocalBackup()
         override fun exportRecordsCsv() = host.exportRecordsCsv()
-        override fun saveConnection(connection: SettingsConnection, url: String, anonKey: String) =
-            viewModels.getSettings().saveConnection(connection, url, anonKey)
-        override fun signIn(connection: SettingsConnection, email: String, password: String) =
-            viewModels.getSettings().signIn(connection, email, password)
-        override fun signUp(connection: SettingsConnection, email: String, password: String) =
-            viewModels.getSettings().signUp(connection, email, password)
-        override fun signOut(connection: SettingsConnection) =
-            viewModels.getSettings().signOut(connection)
     }
     val recordsToday = navigation.uiState.value?.today ?: today
     val recordsSelectedDate = navigation.uiState.value?.selectedRecordsDate ?: today

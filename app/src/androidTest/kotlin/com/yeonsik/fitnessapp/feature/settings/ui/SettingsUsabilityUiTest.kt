@@ -49,7 +49,7 @@ class SettingsUsabilityUiTest {
         }
     } as SettingsScreenActions
 
-    @Test fun somaEntryPrecedesLegacySyncOnlyWhenAvailable() {
+    @Test fun somaEntryPrecedesDisplaySettingsOnlyWhenAvailable() {
         show()
         val entry = compose.onNodeWithTag("settings-soma-account")
         if (!TeronSomaAccount.connected && TeronSomaAccount.environment == null) {
@@ -58,7 +58,8 @@ class SettingsUsabilityUiTest {
         }
         entry.assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
         check(entry.getUnclippedBoundsInRoot().bottom <=
-            compose.onNodeWithText("지금 동기화").getUnclippedBoundsInRoot().top)
+            compose.onNodeWithText("무게 단위").getUnclippedBoundsInRoot().top)
+        compose.onNodeWithText("지금 동기화").assertDoesNotExist()
         assertEquals(0, calls.size)
     }
 
@@ -153,29 +154,12 @@ class SettingsUsabilityUiTest {
         compose.onNodeWithText("로컬 백업").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun accountWorkDisablesSyncAndExplainsWhy() {
-        val ui = mutableStateOf(state())
-        compose.setContent {
-            FitnessComposeTheme(false) {
-                Column(Modifier.verticalScroll(rememberScrollState())) { SettingsScreen(ui.value, actions) }
-            }
-        }
-        compose.onNodeWithText("지금 동기화").performScrollTo().assertIsNotEnabled()
-        compose.runOnIdle {
-            ui.value = ui.value.copy(sharedConfig = SupabaseConfig(
-                "https://example.com", "public-test-key", "test-user", "test@example.com",
-                "test-access-token", "", SupabaseConfig.LOCAL_SETTINGS_SOURCE
-            ))
-        }
-        compose.onNodeWithText("지금 동기화").performScrollTo().assertIsEnabled().performClick()
-        assertEquals("runManualSync", calls.last())
-        compose.runOnIdle { ui.value = ui.value.copy(isAccountOperationInProgress = true) }
-        compose.onNodeWithText("지금 동기화").assertIsNotEnabled()
-        compose.onNodeWithText("계정 처리가 끝나면 동기화할 수 있습니다.").performScrollTo().assertIsDisplayed()
-        compose.runOnIdle {
-            ui.value = ui.value.copy(isAccountOperationInProgress = false, isManualSyncing = true)
-        }
-        compose.onNode(hasText("동기화 중") and hasClickAction()).performScrollTo().assertIsNotEnabled()
+    @Test fun legacyAccountActivityCannotRestoreTheRetiredSyncControls() {
+        show(state().copy(isAccountOperationInProgress = true, isManualSyncing = true))
+        compose.onNodeWithText("지금 동기화").assertDoesNotExist()
+        compose.onNodeWithText("연결 설정").assertDoesNotExist()
+        compose.onNodeWithText("백업 및 복원").performScrollTo().assertIsDisplayed()
+        assertEquals(0, calls.size)
     }
 
     private fun show(state: SettingsUiState = state(), fontScale: Float = 1f) {

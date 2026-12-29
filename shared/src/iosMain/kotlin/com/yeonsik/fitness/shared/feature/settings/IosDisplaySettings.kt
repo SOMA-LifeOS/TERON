@@ -59,7 +59,7 @@ internal fun IosFitnessTheme(content: @Composable () -> Unit) {
 }
 
 fun makeDisplaySettingsViewController(
-    account: () -> Unit, version: String, onFileAction: (SettingsFileAction) -> Unit,
+    version: String, onFileAction: (SettingsFileAction) -> Unit,
     openInformation: () -> Unit, openSoma: (() -> Unit)?, somaAccount: IosTeronAccount?
 ): UIViewController = ComposeUIViewController {
     IosFitnessTheme {
@@ -70,13 +70,6 @@ fun makeDisplaySettingsViewController(
             ) {
                 Text("계정과 기록 관리", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (openSoma != null) TeronAccountSettings(somaAccount?.account, openSoma)
-                Surface(shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("계정", style = MaterialTheme.typography.titleMedium)
-                        Text("기록은 기기에 먼저 저장됩니다.", style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(account, Modifier.fillMaxWidth()) { Text("동기화 계정") }
-                    }
-                }
                 DisplaySettings(IosDisplaySettings.unit, IosDisplaySettings.theme.id,
                     IosDisplaySettings::selectUnit, IosDisplaySettings::selectTheme)
                 Text("데이터 관리", style = MaterialTheme.typography.titleMedium)

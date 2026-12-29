@@ -223,7 +223,6 @@ struct WorkoutHistoryView: View {
     }
     @EnvironmentObject private var store: WorkoutStore
     @State private var showDailyWorkout = false
-    @State private var showSyncAccount = false
     @State private var choosingRecordKind = false
     @State private var pastStrength = false
     @State private var filterDate = false
@@ -333,9 +332,6 @@ struct WorkoutHistoryView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button("동기화 계정") { showSyncAccount = true }
-            }
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button("체중 기록") { bodyEntry = .history }
                 Button { choosingRecordKind.toggle() } label: {
@@ -373,7 +369,6 @@ struct WorkoutHistoryView: View {
                 }
             }
         }
-        .sheet(isPresented: $showSyncAccount) { WorkoutCloudAccountView() }
         .sheet(isPresented: $pastStrength) {
             PastStrengthEntry { pastStrength = false; openActive() }
         }

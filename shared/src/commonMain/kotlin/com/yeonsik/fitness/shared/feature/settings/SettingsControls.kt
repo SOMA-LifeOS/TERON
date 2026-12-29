@@ -61,8 +61,7 @@ fun SettingsAppInformation(appName: String, version: String, includeMeals: Boole
     SettingsExpandableGroup("개인정보 및 앱 정보", "기록 보관 안내 · 버전") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("개인정보·보안", style = MaterialTheme.typography.titleMedium)
-            SettingsSupportingText("내 계정의 기록을 관리합니다. 동기화는 직접 실행할 수 있습니다.")
-            SettingsSupportingText("비밀번호는 입력 중에도 가려서 표시합니다.")
+            SettingsSupportingText("기기 기록은 로그인해도 그대로 남습니다. SOMA에 저장한 기록은 계정 관리에서 확인하세요.")
             SettingsSupportingText("내보낸 파일에는 개인 기록이 포함되니 안전한 곳에 보관하세요.")
         }
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

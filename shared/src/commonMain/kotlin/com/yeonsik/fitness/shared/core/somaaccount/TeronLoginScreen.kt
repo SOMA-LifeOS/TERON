@@ -1,5 +1,6 @@
 package com.yeonsik.fitness.shared.core.somaaccount
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,18 +13,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.yeonsik.fitness.shared.core.ui.FitnessComposeTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
 @Composable
 fun TeronLoginScreen(account: TeronAccount, close: () -> Unit, records: (@Composable () -> Unit)? = null, systemBack: @Composable (() -> Unit) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = if (scheme.accountAction == scheme.primary) scheme
+        else scheme.copy(primary = scheme.accountAction, onPrimary = scheme.surface)
+    MaterialTheme(colorScheme = colors) { LoginContent(account, close, records, systemBack) }
+}
+
+@Composable
+private fun LoginContent(account: TeronAccount, close: () -> Unit, records: (@Composable () -> Unit)?, systemBack: @Composable (() -> Unit) -> Unit) {
     val form = remember(account) { TeronLoginState(account) }
     val scope = rememberCoroutineScope()
     val revision by form.changes.collectAsState()
@@ -50,17 +61,15 @@ fun TeronLoginScreen(account: TeronAccount, close: () -> Unit, records: (@Compos
             color = colors.surface
         ) {
             Column {
-                Row(Modifier.fillMaxWidth().heightIn(min = if (short) 48.dp else 64.dp).padding(horizontal = 8.dp),
+                Row(Modifier.fillMaxWidth().heightIn(min = if (short) 48.dp else 64.dp)
+                    .padding(start = if (form.backAllowed) 4.dp else inset, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    if (form.backAllowed) TextButton(back, enabled = !form.locked,
-                        modifier = Modifier.semantics { contentDescription = "이전 화면" }) { Text("←", fontSize = 20.sp) }
+                    if (form.backAllowed) NavigationButton(true, !form.locked, back)
                     Text("SOMA", style = MaterialTheme.typography.titleMedium)
-                    Text("  │  ", color = colors.outline)
+                    VerticalDivider(Modifier.padding(horizontal = 12.dp).height(18.dp))
                     Text("TERON", color = colors.primary, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
-                    TextButton(close, enabled = !form.locked, modifier = Modifier.semantics {
-                        contentDescription = "기기 기록으로 돌아가기"
-                    }) { Text("×", fontSize = 24.sp) }
+                    NavigationButton(false, !form.locked, close)
                 }
                 HorizontalDivider()
                 key(form.page) {
@@ -77,6 +86,29 @@ fun TeronLoginScreen(account: TeronAccount, close: () -> Unit, records: (@Compos
 }
 
 @Composable
+private fun NavigationButton(back: Boolean, enabled: Boolean, click: () -> Unit) {
+    IconButton(click, enabled = enabled, modifier = Modifier.size(48.dp).semantics {
+        contentDescription = if (back) "이전 화면" else "닫기"
+    }) {
+        val color = LocalContentColor.current
+        Canvas(Modifier.size(20.dp)) {
+            val stroke = 2.dp.toPx()
+            val a = size.width * .18f
+            val b = size.width - a
+            if (back) {
+                val left = Offset(a, center.y)
+                drawLine(color, Offset(center.x, a), left, stroke, StrokeCap.Round)
+                drawLine(color, left, Offset(center.x, b), stroke, StrokeCap.Round)
+                drawLine(color, left, Offset(b, center.y), stroke, StrokeCap.Round)
+            } else {
+                drawLine(color, Offset(a, a), Offset(b, b), stroke, StrokeCap.Round)
+                drawLine(color, Offset(a, b), Offset(b, a), stroke, StrokeCap.Round)
+            }
+        }
+    }
+}
+
+@Composable
 private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, submit: () -> Unit, short: Boolean, records: (@Composable () -> Unit)?) {
     val scope = rememberCoroutineScope()
     val page = remember(revision) { form.page }
@@ -86,7 +118,7 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
     val pending = page == Page.ACCOUNT && profile?.verified == false && !form.account.expired
     val colors = MaterialTheme.colorScheme
     val (title, info) = when (page) {
-        Page.LOGIN -> "SOMA 로그인" to "COTEK과 같은 계정으로 로그인하세요. 운동 기록은 이 기기에 남습니다."
+        Page.LOGIN -> "SOMA 로그인" to "SOMA에 저장한 운동, 식사, 체중 기록을 확인하세요."
         Page.INVITE -> "계정 만들기" to "아이디로 바로 가입하고 이메일은 나중에 인증할 수 있습니다."
         Page.EMAIL -> "계정 만들기" to "이메일로 받은 인증 코드를 확인하면 계정이 만들어집니다."
         Page.VERIFY -> "이메일 인증" to "가입 가능한 주소로 보낸 인증 코드를 입력하고 비밀번호를 설정하세요."
@@ -163,7 +195,11 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
         Spacer(Modifier.height(24.dp))
         Button(submit, enabled = !form.busy && (ticket == null || remaining > 0),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("soma-submit"),
-            shape = RoundedCornerShape(10.dp)) { Text(if (form.busy) action.second else action.first) }
+            colors = ButtonDefaults.buttonColors(containerColor = colors.inversePrimary,
+                contentColor = androidx.compose.ui.graphics.Color(FitnessComposeTokens.COLOR_BLUE_INK)),
+            shape = RoundedCornerShape(FitnessComposeTokens.BUTTON_RADIUS_DP.dp)) {
+            Text(if (form.busy) action.second else action.first)
+        }
     }
     if (login) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -175,7 +211,7 @@ private fun FormBody(form: TeronLoginState, revision: Int, close: () -> Unit, su
     }
     if (ticket != null) TextButton(form::back, enabled = !form.locked) { Text("이메일 수정 또는 코드 다시 받기") }
     if (page == Page.ACCOUNT) {
-        Text(if (form.account.expired) "세션 만료" else "로그인 중 · 앱을 종료하면 다시 로그인해야 합니다.")
+        Text(if (form.account.expired) "세션 만료" else "앱을 종료하면 다시 로그인해야 합니다.")
         if (!form.account.expired) Text("모든 기기에서 로그아웃하면 다른 SOMA 앱의 로그인도 종료됩니다.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton({ scope.launch { form.logout(false) } }, enabled = !form.busy) { Text("이 기기에서 로그아웃") }
@@ -217,7 +253,7 @@ private fun LoginField(form: TeronLoginState, revision: Int, key: Input, label: 
         }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(focus)
             .testTag("soma-${key.name.lowercase()}").semantics { contentDescription = label },
         placeholder = { Text(hint, maxLines = 1) }, singleLine = true, readOnly = form.busy,
-        isError = error, shape = RoundedCornerShape(10.dp),
+        isError = error, shape = RoundedCornerShape(FitnessComposeTokens.INPUT_RADIUS_DP.dp),
         visualTransformation = if ((password && !reveal) || key == Input.INVITE) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = if (last) ImeAction.Done else ImeAction.Next,
             keyboardType = when {

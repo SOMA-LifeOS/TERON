@@ -33,7 +33,8 @@ class SomaAccountActivity : ComponentActivity() {
         @JvmStatic
         fun openAtLaunch(host: ComponentActivity) {
             if (TeronSomaAccount.connected && TeronSomaAccount.production.profile == null) {
-                host.startActivity(android.content.Intent(host, SomaAccountActivity::class.java))
+                val theme = com.yeonsik.fitnessapp.config.ThemeModePreferences(host).themeMode()
+                host.startActivity(android.content.Intent(host, SomaAccountActivity::class.java).putExtra("theme", theme))
             }
         }
     }
@@ -43,11 +44,17 @@ class SomaAccountActivity : ComponentActivity() {
         if (TeronSomaAccount.connected) {
             setContent {
                 val mode = intent.getStringExtra("theme")
-                FitnessComposeTheme(dark = when (mode) {
+                val dark = when (mode) {
                     "dark" -> true
                     "light" -> false
                     else -> isSystemInDarkTheme()
-                }) {
+                }
+                SideEffect {
+                    val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    bars.isAppearanceLightStatusBars = !dark
+                    bars.isAppearanceLightNavigationBars = !dark
+                }
+                FitnessComposeTheme(dark = dark) {
                     TeronLoginScreen(TeronSomaAccount.production, ::finish, records = {
                         RecordUpload(TeronSomaAccount.production, remember { DeviceRecords(applicationContext) { TeronSomaAccount.production.activeAccountId } })
                     }) { onBack ->

@@ -83,14 +83,7 @@ fun makeDailyWorkoutViewController(
             }
             return@MaterialTheme
         }
-        val cloud = remember(platform) {
-            object : WorkoutCloudAccess {
-                override fun account() = platform.cloudAccount()
-                override suspend fun rpc(account: WorkoutCloudAccount, function: String, body: String): String =
-                    checkNotNull(awaitFile { platform.cloudRpc(account.owner, account.host, function, body, it) })
-            }
-        }
-        DailyWorkoutScreen(initialDate, repository, access, platform::close, cloud)
+        DailyWorkoutScreen(initialDate, repository, access, platform::close)
     }
 }
 

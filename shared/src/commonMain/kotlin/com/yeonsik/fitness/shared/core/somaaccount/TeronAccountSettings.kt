@@ -3,10 +3,12 @@ package com.yeonsik.fitness.shared.core.somaaccount
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -15,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.time.Clock
 import kotlin.time.Instant
+
+// The TERON blue is a fill. Use its dark ink for text and focus rings on a light surface.
+internal val ColorScheme.accountAction get() = if (surface.luminance() > 0.5f) onPrimaryContainer else primary
 
 internal fun AccountSummary.detail(now: Instant): String {
     if (expiredAt(now)) return "세션 만료 · 다시 로그인해 주세요"
@@ -51,7 +56,7 @@ fun TeronAccountSettings(account: TeronAccount?, open: () -> Unit) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.accountAction)
             if (account != null) {
                 Text(summary?.detail(now) ?: "아이디 없이 사용 중",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
