@@ -15,6 +15,7 @@ import com.yeonsik.fitnessapp.feature.cardio.data.CardioRepository
 import com.yeonsik.fitnessapp.feature.workout.data.WorkoutDailyReadRepository
 import com.yeonsik.fitnessapp.feature.workout.data.WorkoutRepositoryImplementation
 import com.yeonsik.fitnessapp.integration.wearable.WearableWorkoutRepository
+import com.yeonsik.fitnessapp.integration.wearable.WearableImportAction
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import org.json.JSONObject
@@ -79,8 +80,14 @@ class WearableWorkoutMigrationTest {
                 val row = com.yeonsik.fitnessapp.integration.wearable.WearableWorkout("origin", "provider", "외부 운동",
                     start, start.plusSeconds(60), 70, listOf(com.yeonsik.fitnessapp.integration.wearable.MeasuredPulse(start, 100)))
                 val zone = java.time.ZoneOffset.UTC
-                repository.save("owner", row, "record", zone) { true }
-                repository.save("owner", row, null, zone) { true }
+                assertEquals(WearableImportAction.ADD, repository.save("owner", row, "record", zone) { true })
+                val first = repository.list("owner").single()
+                assertEquals(WearableImportAction.ALREADY_SAVED, repository.save("owner", row, null, zone) { true })
+                assertEquals(WearableImportAction.ALREADY_SAVED,
+                    repository.save("owner", row.copy(origin = "mirror"), null, zone) { true })
+                assertEquals(WearableImportAction.CONFLICT,
+                    repository.save("owner", row.copy(origin = "mirror", samples = emptyList()), null, zone) { true })
+                assertEquals(first, repository.list("owner").single())
                 assertEquals(1, repository.list("owner").size)
                 assertEquals("record", repository.list("owner").single().linkedRecordId)
                 assertEquals(row.samples, repository.list("owner").single().samples)

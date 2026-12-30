@@ -1952,6 +1952,18 @@ public final class NutritionCatalogRepository implements
             try { sourceReference = new org.json.JSONObject().put("nutrition_source", "manual_estimate").toString(); }
             catch (org.json.JSONException error) { throw new IllegalStateException("제품 출처를 저장하지 못했습니다.", error); }
         }
+        if (input.getOffer() != null) {
+            // A seller's reference is not a verified catalog variant or nutrient source.
+            if (!product || selectedProduct != null || !input.getOffer().getName().equals(input.getName().trim())
+                    || (input.getOffer().getBrand() != null && !input.getOffer().getBrand().equals(emptyToNull(input.getBrand()))))
+                throw new IllegalArgumentException("선택한 판매처 상품의 이름과 브랜드를 확인하세요.");
+            try {
+                JSONObject reference = sourceReference == null ? new JSONObject() : new JSONObject(sourceReference);
+                sourceReference = reference.put("pric_offer", input.getOffer().snapshot()).toString();
+            } catch (org.json.JSONException error) {
+                throw new IllegalStateException("판매처 상품 출처를 저장하지 못했습니다.", error);
+            }
+        }
         if (selectedProduct != null) {
             String reference = exactProduct == null
                     ? "standardProductId:" + selectedProduct.standardProductId

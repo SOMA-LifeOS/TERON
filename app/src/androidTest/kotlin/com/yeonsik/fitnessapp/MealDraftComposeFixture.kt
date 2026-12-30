@@ -59,7 +59,7 @@ abstract class MealDraftComposeFixture(private val seedCatalog: Boolean = false)
         catalog = NutritionCatalogRepository(room, context, "nutrition-draft-test")
         val repository = MealRecordRepository(room, catalog, scope.ownerId)
         val integration = NutritionIntegrationService(catalog, catalog,
-            ProductReadV1Client(SupabaseConfig.empty()), RestaurantMenuReadV1Client(SupabaseConfig.empty()),
+            ProductReadV1Client(), RestaurantMenuReadV1Client(),
             SupabaseAuthManager(null), SupabaseAuthManager(null))
         compose.runOnUiThread {
             navigation = AppNavigationViewModel(SavedStateHandle())

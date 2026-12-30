@@ -170,22 +170,10 @@ final class WorkoutFlowTests: XCTestCase {
         photo("fitness", app.buttons["무산소 운동"])
         tap(app.tabBars.buttons["기록"])
         photo("records", app.buttons["records-open-day"])
-        func openMemoSync() {
-            let day = app.buttons["records-open-day"]
-            XCTAssertTrue(day.waitForExistence(timeout: 15), app.debugDescription)
-            pressToolbarButton(app.navigationBars["기록"].buttons["동기화 계정"], in: app)
-            tap(app.buttons["Memo 기록 동기화"])
-        }
-        openMemoSync()
-        photo("memo-login", app.textFields["이메일"])
+        XCTAssertFalse(app.buttons["동기화 계정"].exists)
         app.terminate()
         app.launchArguments += ["-SyntheticMemoPreview"]
         app.launch()
-        tap(app.tabBars.buttons["기록"])
-        openMemoSync()
-        tap(app.buttons["합성 응답 불러오기"])
-        tap(app.navigationBars.buttons.firstMatch)
-        tap(app.buttons["닫기"])
         tap(app.tabBars.buttons["메인"])
         photo("sample-home", bodyControl(app, identifier: "home-quick-strength", label: "무산소"))
         verifyHomeHistory(app, theme: theme)
@@ -841,7 +829,7 @@ final class WorkoutFlowTests: XCTestCase {
     }
 
     @MainActor
-    func testWorkoutSyncShowsAccountAndSignedOutState() {
+    func testSettingsAndHistoryHaveNoDatabaseEditors() {
         let app = XCUIApplication()
         app.launch()
         tap(app.tabBars.buttons["기록"])
@@ -850,19 +838,12 @@ final class WorkoutFlowTests: XCTestCase {
         tap(app.buttons["record-section-통계"])
         XCTAssertTrue(app.staticTexts["기간 요약"].waitForExistence(timeout: 10))
         tap(app.buttons["record-section-기록"])
-        tap(app.buttons["동기화 계정"])
-        XCTAssertTrue(app.textFields["프로젝트 HTTPS 주소"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["로그인"].isEnabled)
-        tap(app.buttons["Memo 기록 동기화"])
-        XCTAssertTrue(app.secureTextFields["Memo Publishable 또는 anon 키"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["로그인"].isEnabled)
-        tap(app.navigationBars.buttons.firstMatch)
-        tap(app.buttons["닫기"])
-        tap(app.buttons["하루 운동 기록"])
-        let openSync = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "완료 운동 기기 간 동기화")).firstMatch
-        tap(openSync)
-        let signInInstructions = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "같은 Fitness 계정")).firstMatch
-        XCTAssertTrue(signInInstructions.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["동기화 계정"].exists)
+        tap(app.tabBars.buttons["설정"])
+        XCTAssertTrue(bodyControl(app, identifier: "display-lb", label: "파운드").waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["동기화 계정"].exists)
+        XCTAssertFalse(app.textFields["프로젝트 HTTPS 주소"].exists)
+        XCTAssertFalse(app.secureTextFields["Memo Publishable 또는 anon 키"].exists)
         app.terminate()
     }
 

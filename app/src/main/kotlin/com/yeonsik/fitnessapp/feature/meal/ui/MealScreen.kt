@@ -89,6 +89,7 @@ interface MealScreenActions {
     fun removeDiningMenu(menuId: String) {}
     fun undoRemoveItem() {}
     fun openNutritionEditor() {}
+    fun openProductCatalog() { openNutritionEditor() }
     fun updateTime(value: String)
     fun saveFood()
     fun openManualFood()
@@ -176,6 +177,7 @@ internal fun MealScreen(
     actions: MealScreenActions,
     nutritionEditorState: NutritionEditorState = NutritionEditorState(),
     nutritionEditorActions: NutritionEditorActions? = null,
+    canPublish: Boolean = false,
     onUseComposition: (String) -> Unit = {}
 ) {
     val currentReady = (homeState as? HomeUiState.Ready)?.takeIf {
@@ -192,7 +194,7 @@ internal fun MealScreen(
     var deleteTargetId by rememberSaveable(ownerId, today) { mutableStateOf<String?>(null) }
 
     AppHeader("식단", back = actions::back)
-    if (nutritionPublicationState.open && nutritionPublicationState.ownerId == ownerId) {
+    if (canPublish && nutritionPublicationState.open && nutritionPublicationState.ownerId == ownerId) {
         NutritionPublicationDialog(
             state = nutritionPublicationState,
             priceTraceState = priceTraceState,
@@ -422,7 +424,9 @@ internal fun MealScreen(
     Text("식품 및 영양정보 관리", style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold)
     AppOutlinedButton(actions::openNutritionEditor, Modifier.fillMaxWidth()) { Text("내 식단 · 식품 관리") }
-    AppOutlinedButton(
+    AppOutlinedButton(actions::openProductCatalog, Modifier.fillMaxWidth(),
+        enabled = editor?.saving != true) { Text("제품 검색 · 등록") }
+    if (canPublish) AppOutlinedButton(
         onClick = actions::openNutritionPublication,
         modifier = Modifier.fillMaxWidth(),
         enabled = editor?.saving != true
@@ -683,7 +687,7 @@ internal fun DiningProposalControls(state: NutritionPublicationUiState, priceTra
     val menu = proposals.latestDiningProposal(food.id, "menu")
 
     Text("등록 제안과 공개", fontWeight = FontWeight.Bold)
-    Text("현재 PriceTrace에 이 가게 또는 메뉴가 없습니다. 등록을 제안할 수 있습니다. 관리자 승인 전까지 영양정보는 비공개로 유지됩니다.",
+    Text("목록에 없는 가게나 메뉴의 등록을 제안할 수 있습니다. 관리자 승인 전까지 영양정보는 비공개로 유지됩니다.",
         style = MaterialTheme.typography.bodySmall)
     if (merchant == null && menu == null) {
         AppOutlinedButton(onClick = { target = DiningProposalTarget(merchant = true) }, enabled = enabled,

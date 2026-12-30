@@ -148,7 +148,6 @@ public final class NutritionPublicationClient {
         String sourceLocationCode = nullableString(identity, "source_location_code");
         if (hasAllPriceTraceIds) {
             SourceLocationIdentity sourceLocation = resolvePriceTraceLocation(
-                    priceTraceConfig,
                     restaurantId,
                     locationId,
                     locationSourceNamespace,
@@ -317,7 +316,6 @@ public final class NutritionPublicationClient {
     }
 
     private static SourceLocationIdentity resolvePriceTraceLocation(
-            SupabaseConfig priceTraceConfig,
             String restaurantId,
             String locationId,
             String storedLocationSourceNamespace,
@@ -331,7 +329,7 @@ public final class NutritionPublicationClient {
         }
 
         RestaurantMenuReadV1Client.RestaurantDetail detail =
-                new RestaurantMenuReadV1Client(priceTraceConfig).loadRestaurant(restaurantId);
+                new RestaurantMenuReadV1Client().loadRestaurant(restaurantId);
         for (RestaurantMenuReadV1Client.RestaurantLocation location : detail.locations) {
             if (locationId.equals(location.restaurantLocationId)) {
                 String sourceLocationCode = location.sourceLocationCode == null

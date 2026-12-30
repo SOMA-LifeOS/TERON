@@ -109,7 +109,6 @@ private struct WorkoutTabs: View {
     @State private var homeWeightRevision: Int32 = 0
     @State private var fitnessWeight = false
     @State private var showingDaily = false
-    @State private var showingAccount = false
     @State private var importing = false
     @State private var today = Date()
 
@@ -278,9 +277,8 @@ private struct WorkoutTabs: View {
             }
         } else {
             NavigationStack {
-                DisplaySettingsView(account: { showingAccount = true }, openImport: { importing = true })
+                DisplaySettingsView(openImport: { importing = true })
                     .navigationTitle(destination.label)
-                    .sheet(isPresented: $showingAccount) { WorkoutCloudAccountView() }
                     .navigationDestination(isPresented: $importing) { WorkoutImportView() }
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) {

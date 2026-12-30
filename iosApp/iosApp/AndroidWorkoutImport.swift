@@ -1,6 +1,7 @@
 import CoreFoundation
 import CryptoKit
 import Foundation
+import YeonsikShared
 
 struct WorkoutImportSource: Codable, Hashable, Sendable {
     let owner: String
@@ -182,8 +183,9 @@ enum AndroidWorkoutImport {
     }
 
     static func workout(_ row: AndroidRow, sourceApp: String, version: Int) throws -> LoggedWorkout {
-        let key = try row.required("sourceRecordId", "recordId")
-        let app = sourceApp == "yeonsik.fitnessapp" ? "fitness" : sourceApp
+        let rawKey = try row.required("sourceRecordId", "recordId")
+        let app = WorkoutSources.shared.app(writer: sourceApp)
+        let key = app == "fleek" ? WorkoutSources.shared.canonicalId(writer: app, id: rawKey) : rawKey
         let startText = try row.string("startedAt"), endText = try row.string("endedAt")
         let day = try row.string("date")
         let dayStart = try calendarDay(day)

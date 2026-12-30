@@ -167,8 +167,8 @@ class NutritionPublicationViewModelTest {
         }
         val syncStore = proxy<NutritionCatalogSyncStore> { error("Empty connection must not access the sync store") }
         val config = SupabaseConfig.empty()
-        val integration = NutritionIntegrationService(catalog, syncStore, ProductReadV1Client(config),
-            RestaurantMenuReadV1Client(config), SupabaseAuthManager(null), SupabaseAuthManager(null), config)
+        val integration = NutritionIntegrationService(catalog, syncStore, ProductReadV1Client(),
+            RestaurantMenuReadV1Client(), SupabaseAuthManager(null), SupabaseAuthManager(null), config)
         return MealViewModel(handle, meals, catalog, integration, executor = executor)
     }
 

@@ -3,6 +3,10 @@
   "version": "1.1",
   "spec": "https://github.com/Yeon-sik/SOMA/tree/e4654c38e6b3e4690b77f1d59f46f75fc9d0cb06/design/auth",
   "implementation": [
+    "shared/src/commonMain/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronAccountSettings.kt",
+    "app/src/main/kotlin/com/yeonsik/fitnessapp/feature/settings/ui/SettingsScreen.kt",
+    "shared/src/iosMain/kotlin/com/yeonsik/fitness/shared/feature/settings/IosDisplaySettings.kt",
+    "iosApp/iosApp/BodyView.swift",
     "shared/src/commonMain/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronAccount.kt",
     "shared/src/commonMain/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginScreen.kt",
     "shared/src/commonMain/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginState.kt",
@@ -21,6 +25,7 @@
       "shared/src/commonTest/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginTest.kt"
     ],
     "account": [
+      "app/src/androidTest/kotlin/com/yeonsik/fitnessapp/feature/settings/ui/SettingsUsabilityUiTest.kt",
       "shared/src/commonTest/kotlin/com/yeonsik/fitness/shared/core/somaaccount/TeronLoginTest.kt"
     ],
     "isolation": [

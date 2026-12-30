@@ -3,6 +3,7 @@ package com.yeonsik.fitnessapp.integration.wearable
 import com.yeonsik.fitnessapp.core.database.*
 import org.json.JSONArray
 import java.time.*
+import java.util.concurrent.Callable
 
 /** Local observations only. No canonical workout writes, sync payloads or source deletions. */
 class WearableWorkoutRepository(private val database: FitnessRoomDatabase) {
@@ -22,26 +23,34 @@ class WearableWorkoutRepository(private val database: FitnessRoomDatabase) {
                 MeasuredPulse(Instant.parse(it.getString(0)), it.getLong(1))
             } }, row.linkedRecordId, Instant.parse(row.importedAt))
     }
-    fun save(owner: String, workout: WearableWorkout, target: String?, zone: ZoneId, ownerStillCurrent: () -> Boolean) {
+    fun save(
+        owner: String, workout: WearableWorkout, target: String?, zone: ZoneId, ownerStillCurrent: () -> Boolean
+    ): WearableImportAction {
         require(owner.isNotBlank() && workout.origin.isNotBlank() && workout.providerId.isNotBlank())
-        val samples = measuredPulses(workout.start, workout.end, workout.samples)
-        database.runInTransaction {
+        val incoming = workout.copy(samples = measuredPulses(workout.start, workout.end, workout.samples))
+        return database.runInTransaction(Callable {
             check(ownerStillCurrent())
-            val old = dao.find(owner, workout.origin, workout.providerId)
+            val old = dao.find(owner, workout.origin, workout.providerId)?.let(::toWorkout)
+            val saved = if (old != null) listOf(old) else
+                dao.atStart(owner, workout.start.toString(), workout.exerciseType).map(::toWorkout)
             if (target != null) {
                 check(dao.targetDate(owner, target) == workout.start.atZone(zone).toLocalDate().toString()) {
                     "운동 날짜와 계정을 확인하세요. 같은 날짜의 Fitness 운동에만 연결할 수 있습니다."
                 }
-                check(old?.linkedRecordId == null || old.linkedRecordId == target) {
-                    "이미 다른 Fitness 운동에 연결된 기록입니다."
-                }
             }
+            val action = wearableImportAction(incoming, target, saved)
+            if (action == WearableImportAction.ALREADY_SAVED || action == WearableImportAction.CONFLICT) {
+                check(ownerStillCurrent())
+                return@Callable action
+            }
+            val samples = measuredPulses(workout.start, workout.end, old?.samples.orEmpty() + incoming.samples)
             val json = JSONArray()
             samples.forEach { json.put(JSONArray().put(it.time.toString()).put(it.bpm)) }
-            dao.save(WearableWorkoutEntity(owner, workout.origin, workout.providerId, workout.title,
+            dao.save(WearableWorkoutEntity(owner, workout.origin, workout.providerId, old?.title ?: workout.title,
                 workout.start.toString(), workout.end.toString(), workout.exerciseType, json.toString(),
-                target ?: old?.linkedRecordId, Instant.now().toString()))
+                target ?: old?.linkedRecordId, (old?.importedAt ?: Instant.now()).toString()))
             check(ownerStillCurrent())
-        }
+            action
+        })
     }
 }

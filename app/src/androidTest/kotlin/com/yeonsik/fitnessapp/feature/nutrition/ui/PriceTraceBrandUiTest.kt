@@ -28,22 +28,22 @@ class PriceTraceBrandUiTest {
         val actions = actions { name -> calls.add(name) }
         compose.setContent { FitnessComposeTheme(false) { NutritionEditorDialog(state, actions, {}) } }
         compose.onNodeWithText("라벨 브랜드").assertExists()
-        compose.onNodeWithText("PriceTrace · ${selected.canonicalName}").assertExists()
+        compose.onNodeWithText("선택한 브랜드 · ${selected.canonicalName}").assertExists()
         compose.onNodeWithText("상위 브랜드 이름 미확인").assertExists()
         compose.onNodeWithText("연결 브랜드 변경").performScrollTo().performClick()
         assertTrue("openBrandSearch" in calls)
         capture("제품 · 재료 등록", "brand-registration")
         compose.runOnIdle { state = state.copy(registrationKind = NutritionRegistrationKind.INGREDIENT) }
-        compose.onNodeWithText("PriceTrace 브랜드 연결").assertDoesNotExist()
+        compose.onNodeWithText("브랜드 선택").assertDoesNotExist()
         val privateFood = NutritionFood.builder().id("private").ownerId("owner").name("내 제품").priceTraceBrand(selected).build()
         val publicFood = NutritionFood.builder().id("public").name("공개 제품").priceTraceBrand(selected).build()
         compose.runOnIdle { state = state.copy(mode = NutritionEditorMode.LIBRARY, packagedFoods = listOf(privateFood, publicFood),
             brandEditableFoodIds = setOf("private")) }
-        compose.onAllNodesWithText("PriceTrace 브랜드 변경 · 해제").assertCountEquals(1)
-        compose.onNodeWithText("PriceTrace 브랜드 변경 · 해제").performScrollTo().performClick()
+        compose.onAllNodesWithText("브랜드 변경 · 해제").assertCountEquals(1)
+        compose.onNodeWithText("브랜드 변경 · 해제").performScrollTo().performClick()
         assertTrue("editFoodBrand" in calls)
         compose.onNodeWithText("공개 제품").performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText("PriceTrace · ${selected.canonicalName}").onLast().performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("선택한 브랜드 · ${selected.canonicalName}").onLast().performScrollTo().assertIsDisplayed()
         capture("내 식단 · 식품", "brand-existing-readonly")
         val row = PriceTraceBrandRow(selected, "검색한 별칭", "alias", null, null)
         compose.runOnIdle { state = state.copy(editingBrandFood = privateFood,
@@ -59,11 +59,11 @@ class PriceTraceBrandUiTest {
             brandSearch = PriceTraceBrandSearchState("검색", searched = true, error = "브랜드를 불러오지 못했습니다.")))
         val calls = mutableListOf<String>()
         compose.setContent { FitnessComposeTheme(false) { NutritionEditorDialog(state, actions { calls.add(it) }, {}) } }
-        compose.onNodeWithText("PriceTrace · ${selected.canonicalName}").assertExists()
+        compose.onNodeWithText("선택한 브랜드 · ${selected.canonicalName}").assertExists()
         compose.onNodeWithText("다시 검색").performClick()
         assertEquals(listOf("searchBrands"), calls)
         compose.runOnIdle { state = state.copy(brandSearch = PriceTraceBrandSearchState("검색", searched = true)) }
-        compose.onNodeWithText("현재 PriceTrace 공개 카탈로그에서 확인되지 않음 · 저장된 연결은 유지됩니다.").assertExists()
+        compose.onNodeWithText("저장한 브랜드는 그대로 유지됩니다.").assertExists()
         compose.onNodeWithText("브랜드 연결 해제").performClick()
         assertEquals("clearBrand", calls.last())
         assertEquals(selected, state.priceTraceBrand)

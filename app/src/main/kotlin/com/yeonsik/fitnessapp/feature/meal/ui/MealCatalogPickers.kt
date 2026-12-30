@@ -132,7 +132,7 @@ internal fun PriceTraceDiningOutPicker(
     val state = editor.diningSearch
     val enabled = !editor.saving && !editor.draftLoading
     val focus = LocalFocusManager.current
-    NutritionFormSection("PriceTrace 메뉴 찾기", modifier.fillMaxWidth(), "메뉴를 선택하고, 지점이 여러 곳이면 지점을 골라 주세요.") {
+    NutritionFormSection("식당과 메뉴 검색", modifier.fillMaxWidth(), "메뉴를 선택하고, 지점이 여러 곳이면 지점을 골라 주세요.") {
         AppTextField(state.query, actions::updateDiningSearchQuery,
             Modifier.fillMaxWidth().testTag("meal-dining-query"), label = { Text("식당 또는 메뉴 검색") },
             enabled = enabled, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

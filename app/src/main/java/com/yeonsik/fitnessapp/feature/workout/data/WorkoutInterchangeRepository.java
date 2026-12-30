@@ -5,12 +5,15 @@ import android.content.Context;
 import com.yeonsik.fitnessapp.core.database.FitnessRoomDatabase;
 import com.yeonsik.fitnessapp.core.database.RoomTransactionRunner;
 import com.yeonsik.fitnessapp.core.database.WorkoutExercisesRoomEntity;
+import com.yeonsik.fitnessapp.core.database.WorkoutImportReceipt;
 import com.yeonsik.fitnessapp.core.database.WorkoutRecordsRoomEntity;
 import com.yeonsik.fitnessapp.core.database.WorkoutRoomDao;
 import com.yeonsik.fitnessapp.core.database.WorkoutSetsRoomEntity;
 import com.yeonsik.fitnessapp.data.FitnessRecordContract;
 import com.yeonsik.fitnessapp.integration.transfer.FleekCsvImporter;
 import com.yeonsik.fitness.shared.feature.workout.model.MassUnit;
+import com.yeonsik.fitness.shared.feature.settings.WorkoutImportKeys;
+import com.yeonsik.fitness.shared.feature.settings.WorkoutSources;
 import com.yeonsik.fitnessapp.integration.transfer.WorkoutTransferCodec;
 import com.yeonsik.fitnessapp.exercise.ExerciseFamilyCatalog;
 import com.yeonsik.fitness.shared.feature.exercise.model.ExerciseFamilyIdentity;
@@ -70,17 +73,22 @@ public final class WorkoutInterchangeRepository implements WorkoutInterchangeApi
         for (WorkoutRecordsRoomEntity record : workoutDao.transferRecords(normalizedOwnerId)) {
             String metadata = record.getMetadata();
             String sourceApp = emptyToDefault(record.getSourceApp(), "fitness");
+            String fleekKey = metadataValue(metadata, "fleek_source_key");
+            if (!fleekKey.isEmpty()) sourceApp = "fleek";
+            boolean dateOnly = !fleekKey.isEmpty()
+                    && "false".equals(metadataValue(metadata, "fleek_has_reported_start_time"));
             sessions.add(new WorkoutTransferCodec.Session(
                     sourceApp,
-                    exportedSourceId(sourceApp, record.getId(), metadata),
+                    fleekKey.isEmpty() ? exportedSourceId(sourceApp, record.getId(), metadata)
+                            : WorkoutSources.INSTANCE.canonicalId(sourceApp, fleekKey),
                     record.getDate(),
                     record.getExerciseName(),
                     record.getWorkoutType(),
                     record.getCategory(),
                     nullableInteger(record.getDurationSeconds()),
                     metadataValue(metadata, "status"),
-                    metadataValue(metadata, "started_at"),
-                    metadataValue(metadata, "ended_at"),
+                    dateOnly ? null : metadataValue(metadata, "started_at"),
+                    dateOnly ? null : metadataValue(metadata, "ended_at"),
                     emptyToNull(metadataValue(metadata, "memo")),
                     exportExercises(normalizedOwnerId, record.getId())
             ));
@@ -167,24 +175,12 @@ public final class WorkoutInterchangeRepository implements WorkoutInterchangeApi
             throw new IllegalArgumentException("가져올 운동 전송 기록이 없습니다.");
         }
 
-        List<RuntimeExercisePreset> presets = new ArrayList<>();
-        for (WorkoutTransferCodec.Session session : document.sessions) {
-            for (WorkoutTransferCodec.Exercise exercise : session.exercises) {
-                presets.add(requireTransferPreset(exercise));
-            }
-        }
-
         return transactionRunner.call(() -> {
             WorkoutInterchangeResult result = new WorkoutInterchangeResult();
-            int presetIndex = 0;
+            WorkoutImportKeys keys = existingKeys(normalizedOwnerId);
             for (WorkoutTransferCodec.Session session : document.sessions) {
-                if (hasImportedTransfer(
-                        normalizedOwnerId,
-                        session.sourceApp,
-                        session.sourceRecordId
-                )) {
+                if (!keys.reserve(session.sourceApp, session.sourceRecordId)) {
                     result.skippedDuplicateSessions++;
-                    presetIndex += session.exercises.size();
                     continue;
                 }
 
@@ -224,7 +220,7 @@ public final class WorkoutInterchangeRepository implements WorkoutInterchangeApi
 
                 int fallbackOrder = 1;
                 for (WorkoutTransferCodec.Exercise exercise : session.exercises) {
-                    RuntimeExercisePreset preset = presets.get(presetIndex++);
+                    RuntimeExercisePreset preset = requireTransferPreset(exercise);
                     ExerciseFamilyIdentity identity = ExerciseFamilyCatalog.load(appContext).identityForPreset(preset);
                     String recordType = FitnessRecordContract.normalizeRecordType(
                             preset.recordType
@@ -306,8 +302,9 @@ public final class WorkoutInterchangeRepository implements WorkoutInterchangeApi
         return transactionRunner.call(() -> {
             WorkoutInterchangeResult result = new WorkoutInterchangeResult();
             result.skippedRows = plan.skippedRows;
+            WorkoutImportKeys keys = existingKeys(normalizedOwnerId);
             for (FleekCsvImporter.SessionData session : plan.sessions) {
-                if (hasImportedFleek(normalizedOwnerId, session.sourceKey)) {
+                if (!keys.reserve("fleek", session.sourceKey)) {
                     result.skippedDuplicateSessions++;
                     continue;
                 }
@@ -492,44 +489,24 @@ public final class WorkoutInterchangeRepository implements WorkoutInterchangeApi
         return localId;
     }
 
-    private boolean hasImportedTransfer(String ownerId, String sourceApp, String sourceRecordId) {
-        if (matchesTransfer(ownerId, sourceApp, sourceRecordId)) return true;
-        // Historical Android documents advertised the package name at the root. iOS normalizes
-        // those aliases to "fitness" while importing; never apply that equivalence to other apps.
-        if ("fitness".equals(sourceApp) || "yeonsik.fitnessapp".equals(sourceApp)
-                || "com.yeonsik.fitnessapp".equals(sourceApp)) {
-            for (String alias : new String[]{"fitness", "yeonsik.fitnessapp", "com.yeonsik.fitnessapp"}) {
-                if (!alias.equals(sourceApp) && matchesTransfer(ownerId, alias, sourceRecordId)) return true;
+    private WorkoutImportKeys existingKeys(String ownerId) {
+        WorkoutImportKeys keys = new WorkoutImportKeys();
+        for (WorkoutImportReceipt record : workoutDao.importReceipts(ownerId)) {
+            String source = emptyToDefault(record.getSourceApp(), "fitness");
+            keys.reserve(source, record.getId());
+            try {
+                JSONObject metadata = new JSONObject(record.getMetadata());
+                String transferred = metadata.optString("transfer_source_record_id", "");
+                if (!transferred.trim().isEmpty() && source.equals(metadata.opt("transfer_source_app"))) {
+                    keys.reserve(source, transferred);
+                }
+                String fleek = metadata.optString("fleek_source_key", "");
+                if (!fleek.trim().isEmpty()) keys.reserve("fleek", fleek);
+            } catch (org.json.JSONException ignored) {
+                // Older native sessions can lack a receipt. Their own IDs remain reserved.
             }
         }
-        return false;
-    }
-
-    private boolean matchesTransfer(String ownerId, String sourceApp, String sourceRecordId) {
-        for (WorkoutRecordsRoomEntity record : workoutDao.recordsBySource(ownerId, sourceApp)) {
-            if (sourceRecordId.equals(record.getId())) {
-                return true;
-            }
-            String metadata = record.getMetadata();
-            if (sourceApp.equals(metadataValue(metadata, "transfer_source_app"))
-                    && sourceRecordId.equals(metadataValue(
-                            metadata,
-                            "transfer_source_record_id"
-                    ))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean hasImportedFleek(String ownerId, String sourceKey) {
-        for (WorkoutRecordsRoomEntity record : workoutDao.recordsBySource(ownerId, "fitness")) {
-            if (sourceKey.equals(metadataValue(record.getMetadata(), "fleek_source_key"))
-                    && record.getDeletedAt() == null) {
-                return true;
-            }
-        }
-        return false;
+        return keys;
     }
 
     private RuntimeExercisePreset requireTransferPreset(WorkoutTransferCodec.Exercise exercise) {
@@ -876,7 +853,7 @@ public final class WorkoutInterchangeRepository implements WorkoutInterchangeApi
             int formatVersion
     ) {
         try {
-            return new JSONObject()
+            JSONObject receipt = new JSONObject()
                     .put("contract_version", FitnessRecordContract.VERSION)
                     .put("status", emptyToDefault(session.status, "completed"))
                     .put("started_at", emptyToDefault(session.startedAt, ""))
@@ -885,8 +862,13 @@ public final class WorkoutInterchangeRepository implements WorkoutInterchangeApi
                     .put("transfer_format", WorkoutTransferCodec.FORMAT)
                     .put("transfer_format_version", formatVersion)
                     .put("transfer_source_app", session.sourceApp)
-                    .put("transfer_source_record_id", session.sourceRecordId)
-                    .toString();
+                    .put("transfer_source_record_id", session.sourceRecordId);
+            if ("fleek".equals(WorkoutSources.INSTANCE.app(session.sourceApp))) {
+                receipt.put("fleek_source_key",
+                        WorkoutSources.INSTANCE.canonicalId("fleek", session.sourceRecordId));
+                receipt.put("fleek_has_reported_start_time", !emptyToDefault(session.startedAt, "").isEmpty());
+            }
+            return receipt.toString();
         } catch (Exception error) {
             throw new IllegalStateException("운동 전송 메타데이터를 만들지 못했습니다.", error);
         }

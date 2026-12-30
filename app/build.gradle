@@ -20,8 +20,9 @@ def localOrEnvironment = { String propertyName, String environmentName ->
             ?: ""
 }
 
-def somaProject = localOrEnvironment("TERON_SOMA_PROJECT_REF", "TERON_SOMA_PROJECT_REF").trim()
-if (somaProject && !(somaProject ==~ /[a-z0-9]{20}/)) {
+def somaProject = localOrEnvironment("TERON_SOMA_PROJECT_REF", "TERON_SOMA_PROJECT_REF").trim() ?: "cpdcoomwikycgksnwwdo"
+def localSoma = providers.gradleProperty("teronLocalDevelopment").orNull == "true"
+if (!(somaProject ==~ /[a-z0-9]{20}/)) {
     throw new GradleException("Invalid TERON_SOMA_PROJECT_REF")
 }
 
@@ -112,8 +113,7 @@ android {
         ]
         buildConfigField "boolean", "MAPS_API_KEY_CONFIGURED", mapsApiKey ? "true" : "false"
         buildConfigField "String", "FITNESS_SURFACE", buildConfigString(fitnessSurface)
-        // All variants use device-saved connections entered in Settings.
-        // Keep the fields for compatibility, but never package DB environment values.
+        // Retain compatibility with device data without packaging legacy project credentials.
         buildConfigField "boolean", "ALLOW_MANAGED_SUPABASE_DEFAULTS", "false"
         buildConfigField "String", "SUPABASE_URL", buildConfigString("")
         buildConfigField "String", "SUPABASE_ANON_KEY", buildConfigString("")
@@ -150,13 +150,16 @@ android {
     buildTypes {
         debug {
             debuggable true
-            // Use the loopback Foundation when no production project was selected.
-            buildConfigField "String", "SOMA_IDENTITY_ENV", buildConfigString(somaProject ? "" : "local-dev")
-            buildConfigField "boolean", "SOMA_DEV_PRODUCT_PROOF", somaProject ? "false" : "true"
+            // Explicit opt-in for isolated tests. Release builds never use loopback.
+            if (localSoma) {
+                buildConfigField "String", "SOMA_PROJECT_REF", buildConfigString("")
+                buildConfigField "String", "SOMA_IDENTITY_ENV", buildConfigString("local-dev")
+                buildConfigField "boolean", "SOMA_DEV_PRODUCT_PROOF", "true"
+            }
         }
         qa {
             initWith debug
-            buildConfigField "String", "SOMA_PROJECT_REF", buildConfigString("")
+            buildConfigField "String", "SOMA_PROJECT_REF", buildConfigString(somaProject)
             debuggable true
             buildConfigField "String", "SOMA_IDENTITY_ENV", buildConfigString("")
             buildConfigField "boolean", "SOMA_DEV_PRODUCT_PROOF", "false"

@@ -2,11 +2,28 @@
 
 ## 운영 연결
 
-Android는 `TERON_SOMA_PROJECT_REF`를 환경 변수 또는 로컬 빌드 설정에 넣는다. iOS는 동일한 이름의 Xcode 빌드 설정을 사용한다. 값은 SOMA 프로젝트의 공개 식별자 20자다. 연결된 앱의 첫 화면에서 로그인하거나 **아이디 없이 사용**으로 기기 기록을 연다. **설정 → SOMA 계정**에서 다시 로그인하고 주소 인증 및 로그아웃을 관리한다.
+첫 화면에서 SOMA 계정으로 로그인하거나 **아이디 없이 사용**으로 기기 기록을 연다. 나중에 로그인하려면 **설정 → SOMA 로그인**을 누른다. 로그인한 뒤에는 같은 위치에 **SOMA 계정 관리**가 표시된다. 여기서 이메일 인증과 로그아웃을 관리한다.
 
 COTEK과 같은 아이디 또는 인증된 이메일로 로그인한다. 앱은 `soma-teron`에서 별도의 세션을 받아 프로세스 메모리에서만 사용한다. 앱을 종료하면 다시 로그인한다. 모든 기기 로그아웃은 같은 SOMA 계정의 다른 앱에도 적용된다. 운동 기록의 소유자와 기존 동기화 설정은 유지한다.
 
-## 개발 환경
+## 계정에 저장한 자료 보기
+
+| 위치 | 확인할 수 있는 내용 |
+| --- | --- |
+| 설정 → SOMA 계정 관리 → SOMA 기록 보기 | 운동·식사·체중의 날짜와 요약 |
+| 설정 → SOMA 계정 관리 → 보관함 | 식품·루틴·식사 구성의 이름, 설명이 있는 경우 세부 내용, 수정일 |
+
+보관함에서 종류를 선택해 **이전**과 **다음**으로 10개씩 본다. 목록을 열 때만 조회하며 **닫기**를 누르면 목록을 비운다. 연결이 끊기면 **다시 시도**를 누른다. 로그인이 만료된 경우 목록을 닫고 **이 기기에서 로그아웃**을 누른 뒤 다시 로그인한다.
+
+두 화면 모두 읽기 전용이다. 기존 기기 기록이나 식품·운동 루틴·식사 구성에 항목을 추가하거나 덮어쓰지 않는다. Android에서 기기 기록을 계정에 올리는 동작은 **기기 기록 올리기**에서 별도로 선택하고 동의해야 한다.
+
+### 개발 및 검증 범위
+
+Android와 iOS는 같은 Compose 화면을 사용하며 로그인 세션은 기기마다 별도다. 보관함은 `POST /functions/v1/soma-teron/v1/library/list`에 설치 식별자와 종류(`food`·`routine`·`template`), 조회 한도, 필요한 경우 다음 페이지의 기준값을 보낸다. 계정이 바뀌거나 세션이 만료되면 이전 응답을 버린다. 공통 테스트는 합성 계정, 잘못된 목록, 페이지 중복, 로그아웃과 재시도를 확인한다. 기기 화면과 배포된 서비스의 결과는 별도로 검증한다.
+
+Android 빌드는 공개 프로젝트 설정을 기본으로 사용하고 `TERON_SOMA_PROJECT_REF`로 변경할 수 있다. iOS는 같은 이름의 Xcode 빌드 설정을 사용한다. 아래는 별도의 로컬 개발 환경과 이전 검증 이력이다.
+
+## 로컬 개발 환경
 
 TERON의 **설정 → 계정 및 앱 정보 → SOMA 계정 (개발 환경)**에서 SOMA 통합 계정을 만들고 로그인한다. 이 기능은 SOMA Foundation의 Identity API(`openapi.json` 1.0.0)를 그대로 쓴다. 실제 SSO(앱 간 세션 공유)는 범위 밖이다. LATO와 같은 이메일·비밀번호로 각 앱에서 따로 로그인하고, 두 앱은 같은 `soma_user_id`를 받는다.
 
@@ -20,7 +37,7 @@ SOMA 세션은 기존 Personal OS/Supabase 로그인과 완전히 분리돼 있�
 | qa | `""` | false | 없음 |
 | release | `""` | false | 없음 |
 
-`SomaEnvironment.fromBuild`는 `local-dev`만 `http://127.0.0.1:58421`로 바꾸고 그 밖의 값은 null로 둔다. 환경이 null이면 메뉴가 없고 Activity를 직접 열어도 "사용할 수 없음"만 표시한다. 위 표는 프로젝트 식별자가 없는 빌드에 적용된다. QA 빌드는 개발용과 운영용 연결을 모두 비활성화한다.
+위 표는 로컬 개발 메뉴에만 적용된다. `SomaEnvironment.fromBuild`는 `local-dev`만 `http://127.0.0.1:58421`로 바꾼다. Android debug에서 이 메뉴를 쓰려면 `-PteronLocalDevelopment=true`를 지정한다. QA 빌드는 개발 메뉴를 숨기고 SOMA 계정 화면을 사용한다.
 
 - Foundation의 합성 이메일 제한(`@example.test`)과 로컬 자동 이메일 확인을 그대로 따르고 화면에도 그렇게 표시한다.
 - 평문 HTTP는 debug 소스셋의 `app/src/debug/res/xml/soma_dev_network_security.xml`에서 `127.0.0.1`·`localhost`만 허용한다. main 매니페스트의 `usesCleartextTraffic=false`는 그대로다. `AndroidSomaTransport`도 http는 루프백만, 그 밖은 https만 받으며 프록시·리디렉션·캐시를 쓰지 않고 응답을 64KB로 제한한다.
@@ -28,7 +45,7 @@ SOMA 세션은 기존 Personal OS/Supabase 로그인과 완전히 분리돼 있�
 ## 실행
 
 ```powershell
-./gradlew -PfitnessDeviceChecks=true :app:assembleDebug
+./gradlew -PteronLocalDevelopment=true -PfitnessDeviceChecks=true :app:assembleDebug
 ```
 
 `fitnessDeviceChecks=true`이면 `com.yeonsik.fitnessapp.devicechecks`로 설치돼 기존 설치와 데이터를 공유하지 않는다. Foundation은 Host를 `127.0.0.1`·`localhost`·`api`만 허용하므로 에뮬레이터의 `10.0.2.2`는 거부된다. 에뮬레이터와 USB 실기기 모두 포트를 역방향 연결한다.

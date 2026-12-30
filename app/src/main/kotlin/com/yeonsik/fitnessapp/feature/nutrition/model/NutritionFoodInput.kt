@@ -12,5 +12,6 @@ data class NutritionFoodInput @JvmOverloads constructor(
     val registrationKind: NutritionRegistrationKind = NutritionRegistrationKind.INGREDIENT,
     val packageAmount: Double? = null,
     val packageUnit: String? = null,
-    val priceTraceBrand: PriceTraceBrandSelection? = null
+    val priceTraceBrand: PriceTraceBrandSelection? = null,
+    val offer: PricOffer? = null
 )

@@ -25,6 +25,8 @@ interface WearableWorkoutDao {
     fun startingBetween(owner: String, fromUtcSecond: String, untilUtcSecond: String): List<WearableWorkoutEntity>
     @Query("SELECT * FROM wearable_workouts WHERE user_id=:owner AND origin=:origin AND provider_id=:id")
     fun find(owner: String, origin: String, id: String): WearableWorkoutEntity?
+    @Query("SELECT * FROM wearable_workouts WHERE user_id=:owner AND start_time=:start AND exercise_type=:type")
+    fun atStart(owner: String, start: String, type: Int): List<WearableWorkoutEntity>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun save(row: WearableWorkoutEntity)
     @Query("SELECT date FROM workout_records WHERE user_id=:owner AND id=:id AND deleted_at IS NULL")

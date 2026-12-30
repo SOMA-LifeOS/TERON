@@ -6,6 +6,8 @@ output="$PWD/build/ios-sideload"
 derived_data="$output/DerivedData"
 app="$derived_data/Build/Products/Release-iphoneos/YeonsikIosProof.app"
 ipa='Yeonsik-Fitness-unsigned.ipa'
+TERON_SOMA_PROJECT_REF="${TERON_SOMA_PROJECT_REF:-cpdcoomwikycgksnwwdo}"
+[[ "$TERON_SOMA_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || { echo 'Invalid TERON_SOMA_PROJECT_REF' >&2; exit 1; }
 
 xcodebuild -version
 xcodebuild \
@@ -15,7 +17,7 @@ xcodebuild \
     -sdk iphoneos \
     -destination 'generic/platform=iOS' \
     -derivedDataPath "$derived_data" \
-    TERON_SOMA_PROJECT_REF="${TERON_SOMA_PROJECT_REF:-}" \
+    TERON_SOMA_PROJECT_REF="$TERON_SOMA_PROJECT_REF" \
     ARCHS=arm64 \
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO \
@@ -23,9 +25,7 @@ xcodebuild \
     build
 
 plist="$app/Info.plist"
-if [[ -n "${TERON_SOMA_PROJECT_REF:-}" ]]; then
-    [[ "$(plutil -extract TeronSomaProject raw -o - "$plist")" == "$TERON_SOMA_PROJECT_REF" ]]
-fi
+[[ "$(plutil -extract TeronSomaProject raw -o - "$plist")" == "$TERON_SOMA_PROJECT_REF" ]]
 executable="$(plutil -extract CFBundleExecutable raw -o - "$plist")"
 [[ "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" == 'com.yeonsik.fitness.iosproof' ]]
 [[ "$(plutil -extract CFBundleSupportedPlatforms.0 raw -o - "$plist")" == 'iPhoneOS' ]]

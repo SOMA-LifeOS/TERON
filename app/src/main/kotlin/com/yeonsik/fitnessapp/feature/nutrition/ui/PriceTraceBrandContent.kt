@@ -10,7 +10,7 @@ import com.yeonsik.fitnessapp.feature.nutrition.model.PriceTraceBrandSelection
 
 @Composable
 internal fun PriceTraceBrandSnapshot(selection: PriceTraceBrandSelection) {
-    Text("PriceTrace · ${selection.canonicalName}", style = MaterialTheme.typography.bodyMedium)
+    Text("선택한 브랜드 · ${selection.canonicalName}", style = MaterialTheme.typography.bodyMedium)
     Text(when {
         selection.parentBrandId == null -> "직접 상위 브랜드 없음"
         selection.parentCanonicalName != null -> "상위 브랜드 · ${selection.parentCanonicalName}"
@@ -24,7 +24,7 @@ internal fun PriceTraceBrandPicker(state: NutritionEditorState, actions: Nutriti
     val selected = state.editingBrandFood?.priceTraceBrand ?: if (state.editingBrandFood == null) state.priceTraceBrand else null
     val textColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
     NutritionEntryFrame("브랜드 연결", actions::closeBrandSearch, closeEnabled = !state.saving,
-        subtitle = state.editingBrandFood?.let { "PriceTrace · ${it.displayName()}" } ?: "PriceTrace 공개 카탈로그에서 직접 선택하세요") {
+        subtitle = state.editingBrandFood?.displayName() ?: "브랜드 이름이나 별칭으로 검색하세요") {
         selected?.let {
             PriceTraceBrandSnapshot(it)
             Text("선택할 때 저장한 이름입니다.", style = MaterialTheme.typography.bodyMedium,
@@ -40,7 +40,7 @@ internal fun PriceTraceBrandPicker(state: NutritionEditorState, actions: Nutriti
         }
         if (search.searched && !search.loading && search.error == null && search.rows.isEmpty()) {
             Text("검색 결과가 없습니다. 다른 이름이나 별칭으로 검색하세요.")
-            if (selected != null) Text("현재 PriceTrace 공개 카탈로그에서 확인되지 않음 · 저장된 연결은 유지됩니다.",
+            if (selected != null) Text("저장한 브랜드는 그대로 유지됩니다.",
                 style = MaterialTheme.typography.bodyMedium)
         }
         search.rows.forEach { row ->

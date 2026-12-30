@@ -2,6 +2,7 @@ package com.yeonsik.fitnessapp.feature.somaaccount
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -33,22 +34,32 @@ class SomaAccountActivity : ComponentActivity() {
         @JvmStatic
         fun openAtLaunch(host: ComponentActivity) {
             if (TeronSomaAccount.connected && TeronSomaAccount.production.profile == null) {
-                host.startActivity(android.content.Intent(host, SomaAccountActivity::class.java))
+                val theme = com.yeonsik.fitnessapp.config.ThemeModePreferences(host).themeMode()
+                host.startActivity(android.content.Intent(host, SomaAccountActivity::class.java).putExtra("theme", theme))
             }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (TeronSomaAccount.connected) {
             setContent {
                 val mode = intent.getStringExtra("theme")
-                FitnessComposeTheme(dark = when (mode) {
+                val dark = when (mode) {
                     "dark" -> true
                     "light" -> false
                     else -> isSystemInDarkTheme()
-                }) {
-                    TeronLoginScreen(TeronSomaAccount.production, ::finish) { onBack ->
+                }
+                SideEffect {
+                    val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    bars.isAppearanceLightStatusBars = !dark
+                    bars.isAppearanceLightNavigationBars = !dark
+                }
+                FitnessComposeTheme(dark = dark) {
+                    TeronLoginScreen(TeronSomaAccount.production, ::finish, records = {
+                        RecordUpload(TeronSomaAccount.production, remember { DeviceRecords(applicationContext) { TeronSomaAccount.production.activeAccountId } })
+                    }) { onBack ->
                         BackHandler(onBack = onBack)
                     }
                 }

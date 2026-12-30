@@ -1672,6 +1672,7 @@ private fun AppDestination(
         override fun removeDiningMenu(menuId: String) = viewModels.getMeal().removeDiningMenu(menuId)
         override fun undoRemoveItem() = viewModels.getMeal().undoRemoveItem()
         override fun openNutritionEditor() = viewModels.getMeal().nutritionEditor.open()
+        override fun openProductCatalog() = viewModels.getMeal().nutritionEditor.newFood()
         override fun updateTime(value: String) = viewModels.getMeal().updateTime(value)
         override fun saveFood() = viewModels.getMeal().saveFood(AccountScope(ownerId)) { }
         override fun openManualFood() = viewModels.getMeal().openManualFood()
@@ -1770,21 +1771,12 @@ private fun AppDestination(
     val settingsActions = object : SettingsScreenActions {
         override fun setPreferredMassUnit(unit: MassUnit) = viewModels.getSettings().setPreferredMassUnit(unit)
         override fun setThemeMode(mode: String) = viewModels.getSettings().setThemeMode(mode)
-        override fun runManualSync() = viewModels.getSettings().runManualSync()
         override fun openFleekDataImport() = host.openFleekDataImport()
         override fun openWorkoutTransferImport() = host.openWorkoutTransferImport()
         override fun exportWorkoutTransfer() = host.exportWorkoutTransfer()
         override fun createLocalBackup() = host.createLocalBackup()
         override fun restoreLocalBackup() = host.restoreLocalBackup()
         override fun exportRecordsCsv() = host.exportRecordsCsv()
-        override fun saveConnection(connection: SettingsConnection, url: String, anonKey: String) =
-            viewModels.getSettings().saveConnection(connection, url, anonKey)
-        override fun signIn(connection: SettingsConnection, email: String, password: String) =
-            viewModels.getSettings().signIn(connection, email, password)
-        override fun signUp(connection: SettingsConnection, email: String, password: String) =
-            viewModels.getSettings().signUp(connection, email, password)
-        override fun signOut(connection: SettingsConnection) =
-            viewModels.getSettings().signOut(connection)
     }
     val recordsToday = navigation.uiState.value?.today ?: today
     val recordsSelectedDate = navigation.uiState.value?.selectedRecordsDate ?: today
@@ -2253,6 +2245,7 @@ private fun AppDestination(
                 mealActions,
                 nutritionEditorState = nutritionEditorState,
                 nutritionEditorActions = viewModels.getMeal().nutritionEditor,
+                canPublish = viewModels.getMeal().canPublishMenus(),
                 onUseComposition = viewModels.getMeal()::useComposition
             )
             FitnessScreen.SUPPLEMENTS -> SupplementScreen(

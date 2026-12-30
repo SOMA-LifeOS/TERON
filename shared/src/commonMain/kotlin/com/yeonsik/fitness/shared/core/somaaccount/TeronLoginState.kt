@@ -7,6 +7,10 @@ import kotlin.time.Clock
 
 internal enum class Page { LOGIN, INVITE, EMAIL, VERIFY, HELP, ACCOUNT, LINK }
 internal enum class Input { NAME, INVITE, EMAIL, CODE, PASSWORD, CONFIRM }
+internal enum class LoginTone(val spokenLabel: String) { SUCCESS("완료"), INFO("안내"), ERROR("오류") }
+internal data class LoginFeedback(val tone: LoginTone, val text: String, val field: Input? = null) {
+    init { require(field == null || tone == LoginTone.ERROR) }
+}
 
 private class FormValue<T>(initial: T, val changed: () -> Unit) {
     private var value = initial
@@ -24,8 +28,10 @@ internal class TeronLoginState(val account: TeronAccount) {
     var page by mutableStateOf(if (account.profile == null) Page.LOGIN else Page.ACCOUNT)
         private set
     private val values = mutableMapOf<Input, String>()
-    var message by mutableStateOf<String?>(null)
-    var invalid by mutableStateOf<Input?>(null)
+    var feedback by mutableStateOf<LoginFeedback?>(null)
+        private set
+    val invalid get() = feedback?.field
+    val status get() = feedback?.takeIf { it.field == null }
     var busy by mutableStateOf(false)
     var loadingOptions by mutableStateOf(false)
     var methods by mutableStateOf(setOf("invite"))
@@ -43,11 +49,10 @@ internal class TeronLoginState(val account: TeronAccount) {
         if (busy) return
         values[key] = value
         changed()
-        message = null
-        invalid = null
+        feedback = null
     }
 
-    fun show(next: Page, notice: String? = null) {
+    fun show(next: Page, notice: LoginFeedback? = null) {
         if (locked) return
         val keepEmail = next == Page.LINK || next == Page.VERIFY ||
             page == Page.VERIFY && next == Page.EMAIL || page == Page.LINK && next == Page.ACCOUNT
@@ -57,8 +62,7 @@ internal class TeronLoginState(val account: TeronAccount) {
         values[Input.EMAIL] = address
         if (next != Page.LINK && next != Page.VERIFY) ticket = null
         page = next
-        message = notice
-        invalid = null
+        feedback = notice
         busy = false
     }
 
@@ -86,13 +90,12 @@ internal class TeronLoginState(val account: TeronAccount) {
         when {
             "email" in result -> show(Page.EMAIL)
             "invite" in result -> show(Page.INVITE)
-            else -> message = "현재 가입을 받지 않습니다. 기존 계정으로 로그인하세요."
+            else -> feedback = LoginFeedback(LoginTone.INFO, "현재 가입을 받지 않습니다. 기존 계정으로 로그인하세요.")
         }
     }
 
     private fun fail(key: Input?, text: String) {
-        invalid = key
-        message = text
+        feedback = LoginFeedback(LoginTone.ERROR, text, key)
     }
 
     private fun validate(name: String, email: String, password: String): Boolean {
@@ -128,8 +131,7 @@ internal class TeronLoginState(val account: TeronAccount) {
         if (!validate(name, email, password)) return
         val start = version
         busy = true
-        message = null
-        invalid = null
+        feedback = null
         try {
             when (page) {
                 Page.EMAIL, Page.ACCOUNT -> {
@@ -148,7 +150,7 @@ internal class TeronLoginState(val account: TeronAccount) {
             if (start != version) return
             val linked = page == Page.LINK
             busy = false
-            show(Page.ACCOUNT, if (linked) "이메일 인증을 완료했습니다." else null)
+            show(Page.ACCOUNT, if (linked) LoginFeedback(LoginTone.SUCCESS, "이메일 인증을 완료했습니다.") else null)
             if (!linked) enter()
         } catch (e: CancellationException) {
             throw e
@@ -164,7 +166,11 @@ internal class TeronLoginState(val account: TeronAccount) {
                 else -> null
             }
             val text = errors[reason] ?: "요청을 완료하지 못했습니다. 잠시 후 다시 시도하세요."
-            if (reason == "expired" && managing) show(Page.ACCOUNT, text) else fail(key, text)
+            when {
+                reason == "expired" && managing -> show(Page.ACCOUNT, LoginFeedback(LoginTone.INFO, text))
+                reason == "signup_closed" || reason == "already_verified" -> feedback = LoginFeedback(LoginTone.INFO, text)
+                else -> fail(key, text)
+            }
         }
     }
 
@@ -177,8 +183,9 @@ internal class TeronLoginState(val account: TeronAccount) {
             throw e
         } catch (_: Exception) {
             if (version != start || busy) return
-            if (account.expired) show(Page.ACCOUNT, errors["expired"])
-            else message = "연결 상태를 확인하지 못했습니다. 기기 기록은 계속 사용할 수 있습니다."
+            if (account.expired) show(Page.ACCOUNT, LoginFeedback(LoginTone.INFO, errors.getValue("expired")))
+            else if (feedback == null) feedback = LoginFeedback(LoginTone.INFO,
+                "연결 상태를 확인하지 못했습니다. 기기 기록은 계속 사용할 수 있습니다.")
         }
     }
 
@@ -188,16 +195,20 @@ internal class TeronLoginState(val account: TeronAccount) {
         ending = true
         val note = try {
             account.logout(all)
-            if (all) "모든 기기에서 로그아웃했습니다." else "이 기기에서 로그아웃했습니다."
+            LoginFeedback(LoginTone.SUCCESS,
+                if (all) "모든 기기에서 로그아웃했습니다." else "이 기기에서 로그아웃했습니다.")
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            "이 기기에서 로그아웃했습니다. 서버의 세션 종료는 확인하지 못했습니다. 다시 로그인한 뒤 모든 기기에서 로그아웃하세요."
+            LoginFeedback(LoginTone.INFO, if (all)
+                "이 기기에서는 로그아웃했습니다. 다른 기기의 로그아웃은 확인하지 못했습니다. 다시 로그인한 뒤 시도하세요."
+            else "이 기기에서는 로그아웃했습니다. 서버의 세션 종료는 확인하지 못했습니다.")
         } finally {
             ending = false
             busy = false
         }
-        show(Page.LOGIN, note)
+        // A response from a previous session must not dismiss or announce a logout to its replacement.
+        if (account.profile == null) show(Page.LOGIN, note)
     }
 
     private companion object {

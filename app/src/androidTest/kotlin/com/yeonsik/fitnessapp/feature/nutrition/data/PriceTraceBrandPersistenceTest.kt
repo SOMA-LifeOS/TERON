@@ -25,6 +25,28 @@ class PriceTraceBrandPersistenceTest {
         NutritionFoodInput("라벨 제품", "라벨 브랜드", 100.0, "g", NutritionProfile.ofMacros(100.0, 10.0, 10.0, 2.0),
             "manual", kind, 100.0, "g", brand)
 
+    @Test fun retailOfferIsASeparateSourceAndNeverCreatesAStandardProductLink() {
+        room().useRoom { db ->
+            val repo = NutritionCatalogRepository(db, "owner")
+            val offer = PricOffer("korean-military-px:welfare.mil.kr:shop:p_code:87503",
+                "라벨 제품", null, "150 g × 2", 3100L, "2026-12-16")
+            val draft = input().copy(offer = offer, sourceType = "manual_estimate")
+            val saved = requireNotNull(repo.saveManualFoodInput(AccountScope("owner"), draft))
+            val local = requireNotNull(repo.findFoodById(saved.id))
+            assertEquals(offer, PricOffer.fromSource(local.sourceReference))
+            assertEquals("manual_estimate", JSONObject(local.sourceReference).getString("nutrition_source"))
+            assertFalse(JSONObject(local.sourceReference).has("pricetrace_reference"))
+            assertEquals(100.0, local.basisAmount, 0.0)
+            assertNull(repo.approvedProductLink(saved.id))
+            assertThrows(IllegalArgumentException::class.java) {
+                repo.saveManualFoodInput(AccountScope("owner"), draft.copy(name = "다른 상품"))
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                repo.saveManualFoodInput(AccountScope("owner"), draft.copy(registrationKind = NutritionRegistrationKind.INGREDIENT))
+            }
+        }
+    }
+
     @Test fun explicitSetChangeClearAreAtomicOwnerPrivateProductWritesAndPreserveIdentity() {
         room().useRoom { db ->
             val repo = NutritionCatalogRepository(db, "owner")

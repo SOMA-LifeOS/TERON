@@ -36,16 +36,14 @@ struct BodyView: UIViewControllerRepresentable {
 }
 
 struct DisplaySettingsView: View {
-    let account: () -> Void
     let openImport: () -> Void
 
     var body: some View {
-        SettingsFiles(account: account, openImport: openImport)
+        SettingsFiles(openImport: openImport)
     }
 }
 
 struct SettingsController: UIViewControllerRepresentable {
-    let account: () -> Void
     let onFileAction: (SettingsFileAction) -> Void
     let openInformation: () -> Void
     let openSoma: (() -> Void)?
@@ -53,8 +51,8 @@ struct SettingsController: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         return IosDisplaySettingsKt.makeDisplaySettingsViewController(
-            account: account, version: version ?? "확인할 수 없음", onFileAction: onFileAction,
-            openInformation: openInformation, openSoma: openSoma
+            version: version ?? "확인할 수 없음", onFileAction: onFileAction,
+            openInformation: openInformation, openSoma: openSoma, somaAccount: TeronAccountContainer.account
         )
     }
 

@@ -85,9 +85,20 @@ internal fun WearableImportContent(ui: WearableImportState, date: (String) -> Un
             if (ui.message.isNotBlank()) item { Text(ui.message) }
             if (ui.accountValid && ui.candidates.isNotEmpty()) item { Text("가져올 운동", style = MaterialTheme.typography.titleLarge) }
             items(if (ui.accountValid) ui.candidates else emptyList(), key = { "candidate:${it.origin}:${it.providerId}" }) { row ->
+                val action = remember(row, ui.saved, ui.target) { wearableImportAction(row, ui.target, ui.saved) }
                 WearableWorkoutCard(row) {
-                    Button(onClick = { select(row) }, enabled = !ui.busy && ui.accountValid) {
-                        Text(if (ui.target == null) "이 기록 가져오기" else "이 운동에 연결")
+                    when (action) {
+                        WearableImportAction.ALREADY_SAVED -> Text("이미 가져온 기록입니다.")
+                        WearableImportAction.CONFLICT -> Text(
+                            "같은 시각의 측정값이나 연결한 운동이 달라요. 저장된 기록을 확인해 주세요.",
+                            color = MaterialTheme.colorScheme.error)
+                        else -> Button(onClick = { select(row) }, enabled = !ui.busy && ui.accountValid) {
+                            Text(when {
+                                action == WearableImportAction.ADD_SAMPLES && ui.target == null -> "새 심박 추가"
+                                ui.target == null -> "이 기록 가져오기"
+                                else -> "이 운동에 연결"
+                            })
+                        }
                     }
                 }
             }
@@ -96,8 +107,8 @@ internal fun WearableImportContent(ui: WearableImportState, date: (String) -> Un
             if (visibleSaved.isEmpty()) item { Text("아직 저장한 측정 기록이 없습니다.") }
             items(visibleSaved, key = { "saved:${it.origin}:${it.providerId}" }) { row ->
                 WearableWorkoutCard(row) {
-                    Text("Fitness에 저장됨" + if (row.linkedRecordId != null) " · 운동 연결됨" else "")
-                    Text("가져온 시각: ${row.importedAt?.atZone(ZoneId.systemDefault())?.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))}", style = MaterialTheme.typography.bodySmall)
+                    Text("TERON에 저장됨" + if (row.linkedRecordId != null) " · 운동 연결됨" else "")
+                    Text("가져온 시각  ${row.importedAt?.atZone(ZoneId.systemDefault())?.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))}", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

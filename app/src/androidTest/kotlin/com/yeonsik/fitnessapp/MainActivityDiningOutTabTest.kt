@@ -351,8 +351,8 @@ class MainActivityDiningOutTabTest {
 
     private fun open() {
         val config = SupabaseConfig.empty()
-        val integration = NutritionIntegrationService(catalog, catalog, ProductReadV1Client(config),
-            RestaurantMenuReadV1Client(config), SupabaseAuthManager(null), SupabaseAuthManager(null), config)
+        val integration = NutritionIntegrationService(catalog, catalog, ProductReadV1Client(),
+            RestaurantMenuReadV1Client(), SupabaseAuthManager(null), SupabaseAuthManager(null), config)
         val meals = MealRecordRepository(database.value, catalog, scope.ownerId)
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")

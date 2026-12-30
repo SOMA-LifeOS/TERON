@@ -58,7 +58,8 @@ internal class AndroidSomaTransport(baseUrl: String) : SomaHttpTransport {
                 }
                 val status = connection.responseCode
                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                SomaHttpResponse(status, stream?.use(::readLimited).orEmpty())
+                val limit = if (path == "/functions/v1/soma-teron/v1/records/list") 262_144 else MAX_RESPONSE_BYTES
+                SomaHttpResponse(status, stream?.use { readLimited(it, limit) }.orEmpty())
             } catch (exception: IOException) {
                 throw SomaNetworkException(exception)
             } finally {
@@ -66,14 +67,14 @@ internal class AndroidSomaTransport(baseUrl: String) : SomaHttpTransport {
             }
         }
 
-    private fun readLimited(input: InputStream): String {
+    private fun readLimited(input: InputStream, limit: Int): String {
         val buffer = ByteArray(4096)
         val out = java.io.ByteArrayOutputStream()
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
             out.write(buffer, 0, count)
-            if (out.size() > MAX_RESPONSE_BYTES) throw IOException("Unexpected SOMA response size")
+            if (out.size() > limit) throw IOException("Unexpected SOMA response size")
         }
         return out.toString(Charsets.UTF_8.name())
     }

@@ -61,7 +61,8 @@ struct DailyWorkoutView: UIViewControllerRepresentable {
                 startMillis: workout.recordedStart.map { KotlinLong(value: $0.cardioMillis) },
                 endMillis: workout.recordedEnd.map { KotlinLong(value: $0.cardioMillis) },
                 durationSeconds: workout.recordedDurationSeconds.map { KotlinInt(value: $0) }, exercises: exercises,
-                volumeKg: summary.reduce(0) { $0 + $1.totalVolumeKg }
+                volumeKg: summary.reduce(0) { $0 + $1.totalVolumeKg },
+                fleekKey: workout.importSource?.app == "fleek" ? workout.importSource?.recordID : nil
             )
             result[key, default: []].append(source)
         }

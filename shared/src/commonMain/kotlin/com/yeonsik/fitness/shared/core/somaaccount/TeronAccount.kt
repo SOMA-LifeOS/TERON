@@ -1,9 +1,15 @@
 package com.yeonsik.fitness.shared.core.somaaccount
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.*
 import kotlin.time.Clock
 import kotlin.time.Instant
+
+internal class AccountSummary(val profile: TeronAccount.Profile, private val revoked: Boolean) {
+    fun expiredAt(now: Instant) = revoked || profile.expiry <= now
+}
 
 /** The installation ID is local. The session proof lives only in this process. */
 class TeronAccount(private val transport: SomaHttpTransport, private val installation: String) {
@@ -11,37 +17,56 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
     data class Ticket(val id: String, val until: Instant)
     class Failure(val reason: String) : Exception(reason)
 
-    var profile: Profile? = null
-        private set
-    private var owner: String? = null
-    private var proof: String? = null
-    val expired get() = profile != null && (proof == null || profile!!.expiry <= Clock.System.now())
+    // A new login must always replace the previous instance, even with identical profile fields.
+    private class Session(val owner: String, val profile: Profile, val proof: String?) {
+        val summary = AccountSummary(profile, proof == null)
+    }
+    private val session = MutableStateFlow<Session?>(null)
+    val profile: Profile? get() = session.value?.profile
+    val activeAccountId: String? get() = session.value?.takeUnless { it.summary.expiredAt(Clock.System.now()) }?.owner
+    val expired get() = currentSummary?.expiredAt(Clock.System.now()) == true
 
-    private suspend fun post(route: String, signed: Boolean = false, body: JsonObjectBuilder.() -> Unit = {}): JsonObject {
-        if (signed && (proof == null || expired)) throw Failure("expired")
+    // Settings observes only display data, never the proof or the record owner.
+    internal val settings = session.map { it?.summary }
+    internal val currentSummary get() = session.value?.summary
+
+    private suspend fun post(
+        route: String,
+        signed: Boolean = false,
+        expected: Profile? = null,
+        body: JsonObjectBuilder.() -> Unit = {}
+    ): JsonObject {
+        val initial = session.value
+        if (expected != null && initial?.profile !== expected) throw Failure("expired")
+        if (signed && initial?.summary?.expiredAt(Clock.System.now()) != false) throw Failure("expired")
         val payload = buildJsonObject {
             put("installation", installation)
             body()
         }
         val response = try {
-            transport.send("POST", "/functions/v1/soma-teron/v1/$route", if (signed) proof else null, payload.toString())
+            transport.send("POST", "/functions/v1/soma-teron/v1/$route", if (signed) initial?.proof else null, payload.toString())
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             throw Failure("unavailable")
         }
+        if (signed && initial !== session.value) throw Failure("expired")
         val json = runCatching { Json.parseToJsonElement(response.body).jsonObject }.getOrNull()
             ?: throw Failure("unavailable")
         if (response.status != 200) {
             val code = json["error"]?.jsonPrimitive?.contentOrNull ?: "unavailable"
-            if (signed && code == "expired") proof = null
+            if (signed && code == "expired") revoke(initial)
             throw Failure(code)
         }
-        if (signed && route != "me/email/request" && json["account"]?.jsonPrimitive?.content != owner) {
-            proof = null
+        if (signed && route != "me/email/request" && json["account"]?.jsonPrimitive?.content != initial?.owner) {
+            revoke(initial)
             throw Failure("expired")
         }
         return json
+    }
+
+    private fun revoke(initial: Session?) {
+        if (initial != null) session.compareAndSet(initial, Session(initial.owner, initial.profile, null))
     }
 
     suspend fun methods(): Set<String> {
@@ -83,7 +108,8 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
         }
         if (link) {
             require(reply["emailVerified"]?.jsonPrimitive?.boolean == true && reply["email"]?.jsonPrimitive?.content == email)
-            profile = checkNotNull(profile).copy(email = email, verified = true)
+            val current = checkNotNull(session.value)
+            session.value = Session(current.owner, current.profile.copy(email = email, verified = true), current.proof)
         } else accept(email, reply)
     }
 
@@ -92,10 +118,49 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
         val expiry = Instant.parse(reply.getValue("expires").jsonPrimitive.content)
         require(secret.matches(token) && expiry > Clock.System.now())
         require(uuid.matches(reply.getValue("account").jsonPrimitive.content))
-        owner = reply.getValue("account").jsonPrimitive.content
-        profile = Profile(name, reply["email"]?.jsonPrimitive?.contentOrNull,
+        val profile = Profile(name, reply["email"]?.jsonPrimitive?.contentOrNull,
             reply.getValue("emailVerified").jsonPrimitive.boolean, expiry)
-        proof = token
+        session.value = Session(reply.getValue("account").jsonPrimitive.content, profile, token)
+    }
+
+    suspend fun saveRecords(expected: Profile, records: List<JsonObject>) {
+        if (profile !== expected || expired) throw Failure("expired")
+        require(records.size in 1..50)
+        val result = post("records/save", true) {
+            put("consent", "android-records-v1")
+            put("records", JsonArray(records))
+        }
+        if (profile !== expected || result["saved"]?.jsonPrimitive?.intOrNull != records.size)
+            throw Failure("unavailable")
+    }
+
+    internal suspend fun listRecords(expected: Profile, kind: RecordKind, after: String? = null): List<RecordLine> =
+        listPage(expected, "records/list", kind.wire, after, kind::line)
+
+    internal suspend fun listLibrary(expected: Profile, kind: LibraryKind, after: String? = null): List<LibraryLine> =
+        listPage(expected, "library/list", kind.wire, after, kind::line)
+
+    private suspend fun <T> listPage(
+        expected: Profile, route: String, kind: String, after: String?, project: (String, JsonObject) -> T
+    ): List<T> {
+        require(after == null || uuid.matches(after))
+        val result = post(route, signed = true, expected = expected) {
+            put("kind", kind)
+            put("limit", RECORD_PAGE_SIZE)
+            if (route == "records/list") put("summary", true)
+            if (after != null) put("after", after)
+        }
+        if (profile !== expected || expired) throw Failure("expired")
+        val rows = result.getValue("records").jsonArray
+        require(rows.size <= RECORD_PAGE_SIZE)
+        var cursor = after.orEmpty()
+        return rows.map { element ->
+            val row = element.jsonObject
+            val id = row.getValue("id").jsonPrimitive.content
+            require(uuid.matches(id) && id > cursor)
+            cursor = id
+            project(id, row)
+        }
     }
 
     suspend fun checkSession() {
@@ -103,12 +168,13 @@ class TeronAccount(private val transport: SomaHttpTransport, private val install
     }
 
     suspend fun logout(all: Boolean) {
+        val initial = session.value
         try {
             post(if (all) "sessions/revoke-all" else "sessions/end", true)
         } finally {
-            owner = null
-            profile = null
-            proof = null
+            // A failed revocation may have invalidated this session while keeping its profile.
+            val current = session.value
+            if (current?.profile === initial?.profile) session.compareAndSet(current, null)
         }
     }
 

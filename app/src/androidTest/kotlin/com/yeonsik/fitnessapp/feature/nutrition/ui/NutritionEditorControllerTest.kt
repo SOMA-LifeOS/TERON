@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yeonsik.fitnessapp.data.*
 import com.yeonsik.fitnessapp.feature.nutrition.api.*
 import com.yeonsik.fitnessapp.feature.nutrition.model.NutritionFoodInput
+import com.yeonsik.fitnessapp.feature.nutrition.model.PricOffer
 import com.yeonsik.fitness.shared.core.account.AccountScope
 import org.junit.Assert.*
 import org.junit.Test
@@ -208,6 +209,51 @@ class NutritionEditorControllerTest {
         }
     }
 
+    @Test fun offerSelectionRestoresWithoutInferringNutritionOrStandardIdentity() {
+        val catalog = Catalog(); val executor = QueueExecutor(); val handle = SavedStateHandle()
+        val offer = PricOffer("korean-military-px:welfare.mil.kr:shop:p_code:1234",
+            "판매처 라벨", null, "330 ml × 2", 2000L, "2026-12-14")
+        val lookup = object : NutritionProductLookup {
+            override fun search(query: String): List<ProductReadV1> = throw java.io.IOException("unavailable")
+            override fun offers(query: String) = listOf(offer)
+            override fun nutrition(product: ProductReadV1): ProductNutritionPreview = error("unverified offer")
+        }
+        lateinit var editor: NutritionEditorController
+        main {
+            editor = NutritionEditorController(handle, catalog, Templates(), executor, lookup)
+            editor.openProductForMeal(validFields(), "g", "100")
+            editor.updateProductQuery("라벨")
+            editor.searchProducts()
+        }
+        executor.drain()
+        main {
+            assertEquals(listOf(offer), editor.uiState.value!!.productPicker.offers)
+            assertNull(editor.uiState.value!!.productPicker.error)
+            assertEquals("판매처 상품만 표시하고 있어요.", editor.uiState.value!!.productPicker.notice)
+            editor.selectOffer(offer)
+            assertNull(editor.uiState.value!!.productPicker.notice)
+            editor.updateField(FoodEntryField.NAME, "바뀌지 않음")
+            editor.updateField(FoodEntryField.BRAND, "직접 확인한 브랜드")
+            editor.close()
+            editor = NutritionEditorController(SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) }),
+                catalog, Templates(), executor, lookup)
+            editor.newFood()
+            val draft = editor.uiState.value!!
+            assertEquals(offer, draft.productPicker.offer)
+            assertEquals(offer.name, draft.field(FoodEntryField.NAME))
+            assertEquals("직접 확인한 브랜드", draft.field(FoodEntryField.BRAND))
+            assertEquals("400", draft.field(FoodEntryField.CALORIES))
+            assertEquals("100", draft.packageAmount)
+            assertEquals("g", draft.basisUnit)
+            editor.save()
+        }
+        executor.drain()
+        main {
+            assertNull(catalog.linkedProduct)
+            assertEquals(offer, catalog.savedInput?.offer)
+        }
+    }
+
     @Test fun linkedRegistrationUsesTheSelectedIdentityAndCanReturnToTheMeal() {
         val catalog = Catalog(); val executor = QueueExecutor(); val lookup = Products()
         var registered: NutritionFood? = null
@@ -237,6 +283,26 @@ class NutritionEditorControllerTest {
 
     private fun validFields() = mapOf(FoodEntryField.NAME to "이름", FoodEntryField.BASIS to "100",
         FoodEntryField.CALORIES to "400", FoodEntryField.PROTEIN to "20", FoodEntryField.CARBS to "30", FoodEntryField.FAT to "20")
+
+    @Test fun productSearchShowsAnErrorOnlyWhenBothSourcesFail() {
+        val available = Products().product
+        val lookup = object : NutritionProductLookup {
+            override fun search(query: String): List<ProductReadV1> = when (query) {
+                "실패" -> throw java.io.IOException()
+                "없음" -> emptyList()
+                else -> listOf(available)
+            }
+            override fun offers(query: String): List<PricOffer> = throw java.io.IOException()
+        }
+        val partial = lookup.lookup("제품")
+        assertEquals(listOf(available), partial.products)
+        assertNull(partial.error)
+        assertEquals("표준 제품만 표시하고 있어요.", partial.notice)
+        assertNull(lookup.lookup("없음").error)
+        val failed = lookup.lookup("실패")
+        assertNotNull(failed.error)
+        assertNull(failed.notice)
+    }
 
     private class Products : NutritionProductLookup {
         val product = product("81111111-1111-4111-8111-111111111111", 100.0)

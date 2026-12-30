@@ -59,7 +59,12 @@ final class MemoStore: ObservableObject {
         directory.appendingPathComponent(user.owner + ".json")
     }
 
-    init() { reload() }
+    init() {
+        reload()
+#if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-SyntheticMemoPreview") { previewResponse() }
+#endif
+    }
 
 #if DEBUG
     // UI tests feed a synthetic RPC page into the same shared decoder
@@ -174,67 +179,5 @@ final class MemoStore: ObservableObject {
         let records = try exchange.cached(raw: raw)
         try Data(raw.utf8).write(to: cache, options: [.atomic, .completeFileProtection])
         return (records, exchange.written, exchange.conflicts)
-    }
-}
-
-struct MemoAccountView: View {
-    private static var bundledKey: String? {
-        guard let value = Bundle.main.object(forInfoDictionaryKey: "MemoPublishableKey") as? String,
-              value.hasPrefix("sb_publishable_") else { return nil }
-        return value
-    }
-    @EnvironmentObject private var memo: MemoStore
-    @EnvironmentObject private var store: WorkoutStore
-    @State private var accountBusy = false
-    @State private var confirmingLogout = false
-    @State private var confirm = false
-
-    var body: some View {
-        Form {
-#if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-SyntheticMemoPreview") {
-                Button("합성 응답 불러오기") { memo.previewResponse() }
-            }
-#endif
-            if let account = memo.account {
-                Section(account.email) {
-                    Button("서버 기록 불러오기") { memo.sync(upload: false, store: store) }
-                    Button("운동·체중 보내고 불러오기") { confirm = true }
-                    Button("로그아웃") { confirmingLogout = true }
-                        .confirmationDialog("Memo 계정에서 로그아웃할까요?",
-                            isPresented: $confirmingLogout, titleVisibility: .visible) {
-                                Button("로그아웃", role: .destructive) { memo.logout() }
-                            } message: {
-                                Text("\(account.email)\n이 기기의 Memo 세션만 지웁니다. 연결 설정, 기록 전송 계정과 Fitness 로그인은 유지됩니다.")
-                            }
-                }
-                Text("기록 탭에서 날짜를 선택해 운동·식단·체중을 확인하세요. 서버 기록은 조회 전용입니다. 기기에서 삭제한 기록은 서버에서 자동 삭제되지 않습니다.")
-            } else {
-                Section("Personal OS 공통 DB · Memo 계정") {
-                    CloudConnectionForm(session: .memo, fixedProject: MemoStore.project,
-                        bundledKey: Self.bundledKey, busy: $accountBusy, onSignedIn: memo.signedIn)
-                }
-            }
-            if memo.busy || accountBusy { ProgressView("처리 중") }
-            if !memo.message.isEmpty { Text(memo.message) }
-            if memo.account != nil && !memo.records.isEmpty {
-                NavigationLink("서버 원본 보기 · \(memo.records.count)건") {
-                    List {
-                        ForEach(Set(memo.records.map(\.day)).sorted(by: >), id: \.self) { day in
-                            Section(day) { MemoDayRows(records: memo.records.filter { $0.day == day }) }
-                        }
-                    }.navigationTitle("Memo 기록")
-                }
-            }
-        }
-        .disabled(memo.busy || accountBusy)
-        .interactiveDismissDisabled(memo.busy || accountBusy)
-        .navigationBarBackButtonHidden(accountBusy)
-        .navigationTitle("Memo 기록 동기화")
-        .confirmationDialog("이 기기의 기록을 \(memo.account?.email ?? "")에 연결할까요?", isPresented: $confirm, titleVisibility: .visible) {
-            Button("연결하고 동기화") { memo.sync(upload: true, store: store) }
-        } message: {
-            Text("첫 전송부터 이 기기의 기록은 이 계정에만 보낼 수 있습니다. iPhone에서 완료한 운동 요약과 체중을 보냅니다. 가져온 운동, 세부 세트, 메모, 위치 경로와 식단은 보내지 않습니다.")
-        }
     }
 }

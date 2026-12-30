@@ -74,7 +74,7 @@ fun makeDailyWorkoutViewController(
         }
         if (watchRecordId != null) {
             val selected = workoutsByDay[initialDate].orEmpty().singleOrNull {
-                it.origin == WorkoutOrigin.FITNESS && it.id == watchRecordId
+                it.nativeSessionId == watchRecordId || (it.origin == WorkoutOrigin.FITNESS && it.id == watchRecordId)
             }
             if (selected == null) {
                 androidx.compose.runtime.LaunchedEffect(watchRecordId) { platform.close() }
@@ -83,25 +83,21 @@ fun makeDailyWorkoutViewController(
             }
             return@MaterialTheme
         }
-        val cloud = remember(platform) {
-            object : WorkoutCloudAccess {
-                override fun account() = platform.cloudAccount()
-                override suspend fun rpc(account: WorkoutCloudAccount, function: String, body: String): String =
-                    checkNotNull(awaitFile { platform.cloudRpc(account.owner, account.host, function, body, it) })
-            }
-        }
-        DailyWorkoutScreen(initialDate, repository, access, platform::close, cloud)
+        DailyWorkoutScreen(initialDate, repository, access, platform::close)
     }
 }
 
 fun makeIosFitnessWorkout(
     id: String, title: String, startMillis: Long?, endMillis: Long?, durationSeconds: Int?,
-    exercises: List<DailyWorkoutExercise>, volumeKg: Double
-) = DailyWorkoutSource(
-    WorkoutOrigin.FITNESS, WorkoutOrigin.FITNESS.label, id, title, DailyWorkoutKind.STRENGTH,
-    startMillis, endMillis, durationSeconds?.takeIf { it > 0 }, exercises = exercises,
-    totalVolumeKg = volumeKg
-)
+    exercises: List<DailyWorkoutExercise>, volumeKg: Double, fleekKey: String?
+): DailyWorkoutSource {
+    val source = if (fleekKey == null) WorkoutOrigin.FITNESS else WorkoutOrigin.FLEEK
+    return DailyWorkoutSource(
+        source, source.label, fleekKey ?: id, title, DailyWorkoutKind.STRENGTH,
+        startMillis, endMillis, durationSeconds?.takeIf { it > 0 }, exercises = exercises,
+        totalVolumeKg = volumeKg, nativeSessionId = id.takeIf { fleekKey != null }
+    )
+}
 
 fun makeAppleHealthWorkout(
     id: String, writer: String, kindName: String, startMillis: Long, endMillis: Long,

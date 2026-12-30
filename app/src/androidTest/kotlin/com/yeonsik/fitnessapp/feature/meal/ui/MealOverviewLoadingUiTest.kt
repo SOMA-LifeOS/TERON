@@ -122,7 +122,8 @@ class MealOverviewLoadingUiTest {
         val home = mutableStateOf<HomeUiState>(ready(firstDate, 1200.0))
         val editor = mutableStateOf<MealUiState>(baseEditor(firstDate))
         show(date, home, editorState = editor)
-        val labels = listOf("식단 기록하기", "내 식단 · 식품 관리", "외식 영양정보 연결 · 공개", "기록한 식단")
+        val labels = listOf("식단 기록하기", "내 식단 · 식품 관리", "제품 검색 · 등록", "기록한 식단")
+        compose.onNodeWithText("외식 영양정보 연결 · 공개").assertDoesNotExist()
         val before = labels.associateWith { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
         val nodeIds = labels.associateWith { compose.onNodeWithText(it).fetchSemanticsNode().id }
         compose.runOnIdle { date.value = secondDate; home.value = HomeUiState.Loading }
@@ -151,7 +152,7 @@ class MealOverviewLoadingUiTest {
         val home = mutableStateOf<HomeUiState>(ready(firstDate, 1200.0, meals = listOf(oldMeal)))
         val editor = mutableStateOf<MealUiState>(baseEditor(firstDate))
         show(date, home, editorState = editor)
-        val footer = "외식 영양정보 연결 · 공개"
+        val footer = "제품 검색 · 등록"
         val before = compose.onNodeWithText(footer).fetchSemanticsNode().boundsInRoot
         val oldCardId = compose.onNodeWithTag("meal-record-old-meal").fetchSemanticsNode().id
         compose.runOnIdle { date.value = secondDate; home.value = HomeUiState.Loading }

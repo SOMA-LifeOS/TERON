@@ -12,6 +12,7 @@ import com.yeonsik.fitness.shared.feature.dailyworkout.recordedDailySet
 import com.yeonsik.fitness.shared.feature.dailyworkout.DailyWorkoutSource
 import com.yeonsik.fitness.shared.feature.dailyworkout.WorkoutDay
 import com.yeonsik.fitness.shared.feature.dailyworkout.WorkoutOrigin
+import com.yeonsik.fitness.shared.feature.settings.WorkoutSources
 import com.yeonsik.fitness.shared.feature.workout.api.WorkoutRepositoryApi
 import com.yeonsik.fitnessapp.core.database.FitnessRoomDatabase
 import com.yeonsik.fitnessapp.feature.dailyworkout.toDailyWorkoutKind
@@ -50,8 +51,11 @@ internal class WorkoutDailyReadRepository(
 
     private fun reference(date: String, id: String, metadata: JSONObject): LocalWorkoutReference {
         val fleek = metadata.optString("fleek_source_key").takeIf { it.isNotBlank() }
+            ?: metadata.optString("transfer_source_record_id").takeIf {
+                it.isNotBlank() && WorkoutSources.app(metadata.optString("transfer_source_app")) == "fleek"
+            }
         return if (fleek == null) LocalWorkoutReference(date, WorkoutOrigin.FITNESS, id)
-            else LocalWorkoutReference(date, WorkoutOrigin.FLEEK, fleek)
+            else LocalWorkoutReference(date, WorkoutOrigin.FLEEK, WorkoutSources.canonicalId("fleek", fleek))
     }
 
     override fun read(day: WorkoutDay): LocalDailyWorkouts = database.runInTransaction(Callable {

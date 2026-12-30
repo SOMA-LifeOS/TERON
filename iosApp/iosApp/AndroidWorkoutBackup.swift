@@ -84,7 +84,20 @@ extension AndroidWorkoutImport {
                 normalized[to] = metadata[from]
             }
             let rows = try ordered(exercisesByRecord[key] ?? [], keys: ["order_index"], required: true)
-            let sessionApp = try record.string("source_app") ?? "fitness"
+            var sessionApp = try record.string("source_app") ?? "fitness"
+            // Keep the file's original writer across transfer → Android → backup → iPhone.
+            if let key = try metadata.string("fleek_source_key"), !key.isEmpty {
+                normalized["sourceRecordId"] = key
+                sessionApp = "fleek"
+                if metadata["fleek_has_reported_start_time"] as? Bool == false {
+                    normalized.removeValue(forKey: "startedAt")
+                    normalized.removeValue(forKey: "endedAt")
+                }
+            } else if metadata["transfer_format"] as? String == "yeonsik.workout-transfer",
+                      metadata["transfer_source_app"] as? String == sessionApp,
+                      let key = try metadata.string("transfer_source_record_id"), !key.isEmpty {
+                normalized["sourceRecordId"] = key
+            }
             let visibleSets = try rows.map { row -> [AndroidRow] in
                 let occurrence = try row.required("id")
                 return try ordered(setsByExercise[occurrence] ?? [], keys: ["set_index"], required: true)

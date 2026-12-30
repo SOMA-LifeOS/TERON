@@ -19,7 +19,6 @@ private struct SettingsDocument: FileDocument {
 }
 
 struct SettingsFiles: View {
-    let account: () -> Void
     let openImport: () -> Void
     @EnvironmentObject private var store: WorkoutStore
     @State private var restore = false
@@ -36,7 +35,7 @@ struct SettingsFiles: View {
     @State private var csv = false
 
     var body: some View {
-        SettingsController(account: account, onFileAction: select, openInformation: { information = true },
+        SettingsController(onFileAction: select, openInformation: { information = true },
             openSoma: SomaDevelopment.enabled ? { soma = true } : nil)
             .disabled(preparing || confirming || exporting)
             .overlay {

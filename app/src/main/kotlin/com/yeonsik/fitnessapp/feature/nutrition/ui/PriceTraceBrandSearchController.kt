@@ -35,7 +35,7 @@ internal class PriceTraceBrandSearchController(
             if (state != null) {
                 invalidate()
                 publish(state!!.copy(rows = emptyList(), loading = false, hasMore = false,
-                    error = "연결 설정 또는 계정이 변경되었습니다. 다시 검색하세요."))
+                    error = "계정 정보가 변경되었습니다. 다시 검색하세요."))
             }
         }
     })
@@ -57,7 +57,7 @@ internal class PriceTraceBrandSearchController(
         val work = Runnable {
             running = executor.submit {
                 val result = runCatching {
-                    check(catalog?.isBrandCatalogConfigured() == true) { "설정에서 PriceTrace 공개 DB 연결을 먼저 설정하세요. 연결 없이도 식품을 등록할 수 있습니다." }
+                    check(catalog?.isBrandCatalogConfigured() == true) { "브랜드 검색을 사용할 수 없습니다. 이름을 직접 입력하세요." }
                     catalog.searchPriceTraceBrands(query, PAGE_SIZE, previous.size)
                 }
                 main.post {
