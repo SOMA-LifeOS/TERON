@@ -382,6 +382,11 @@ inspector_port = 8083
 # The Deno major version to use.
 deno_version = 2
 
+[functions.publish-product-nutrition]
+# The function validates the bearer token against Auth itself. Disabling the gateway's
+# legacy JWT verifier keeps the endpoint compatible with rotated/asymmetric signing keys.
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
