@@ -2889,11 +2889,10 @@ public final class NutritionCatalogRepository implements
         if (value == null || value.trim().isEmpty()) {
             return null;
         }
-        String normalized = NutritionUnit.normalize(value);
-        if ("each".equals(normalized)) {
-            return normalized;
+        if ("each".equalsIgnoreCase(value.trim())) {
+            return "each";
         }
-        return NutritionUnit.requireSupported(normalized);
+        return NutritionUnit.requireSupported(value);
     }
 
     private static String nullableString(JSONObject object, String key) {

@@ -65,6 +65,7 @@ public final class NutritionUnit {
             case "개":
             case "piece":
             case "pieces":
+            case "each":
             case "unit":
             case "units":
                 return "개";
